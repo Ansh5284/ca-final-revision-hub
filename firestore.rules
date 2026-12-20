@@ -1,0 +1,814 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0 / Phase 4: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVES
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'anshj0762@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // =========================================================================
+    // ADMIN ALLOWLIST COLLECTION (Read-self only, zero client writes)
+    // =========================================================================
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    // =========================================================================
+    // PRIVATE PER-USER QUIZ ATTEMPTS & PROGRESS COLLECTION
+    // =========================================================================
+    match /quizAttempts/{attemptId} {
+      function isValidQuizAttempt(data) {
+        return data.keys().hasAll([
+            'userId',
+            'quizId',
+            'quizTitle',
+            'subjectId',
+            'quizDate',
+            'mode',
+            'filterLabel',
+            'status',
+            'answers',
+            'questionIds',
+            'earnedMarks',
+            'totalMarks',
+            'correctCount',
+            'attemptedCount',
+            'totalQuestions',
+            'percentage',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'userId',
+            'quizId',
+            'quizTitle',
+            'subjectId',
+            'quizDate',
+            'mode',
+            'filterLabel',
+            'status',
+            'answers',
+            'questionIds',
+            'earnedMarks',
+            'totalMarks',
+            'correctCount',
+            'attemptedCount',
+            'totalQuestions',
+            'percentage',
+            'createdAt',
+            'updatedAt'
+          ])
+          && isValidId(data.userId)
+          && isValidId(data.quizId)
+          && data.quizTitle is string && data.quizTitle.size() >= 2 && data.quizTitle.size() <= 200
+          && data.subjectId in ['fr', 'afm', 'audit', 'dt', 'idt']
+          && data.quizDate is string && data.quizDate.size() == 10 && data.quizDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && data.mode in ['date', 'chapter', 'random']
+          && data.filterLabel is string && data.filterLabel.size() <= 160
+          && data.status in ['in_progress', 'completed']
+          && data.answers is map && data.answers.size() <= 150
+          && data.questionIds is list && data.questionIds.size() <= 150 && (data.questionIds.size() == 0 || data.questionIds[0] is string)
+          && data.earnedMarks is number && data.earnedMarks >= 0 && data.earnedMarks <= 1000
+          && data.totalMarks is number && data.totalMarks >= 1 && data.totalMarks <= 1000 && data.earnedMarks <= data.totalMarks
+          && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 150
+          && data.attemptedCount is int && data.attemptedCount >= 0 && data.attemptedCount <= 150
+          && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 150
+          && data.correctCount <= data.totalQuestions
+          && data.attemptedCount <= data.totalQuestions
+          && data.percentage is int && data.percentage >= 0 && data.percentage <= 100
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isVerifiedUser()
+        && isValidId(attemptId)
+        && (
+          isAdmin()
+          || (resource != null && existing().userId == request.auth.uid)
+          || (resource == null && attemptId.matches('^' + request.auth.uid + '_.*'))
+        );
+
+      allow list: if isVerifiedUser()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(attemptId)
+        && isValidQuizAttempt(incoming())
+        && incoming().userId == request.auth.uid
+        && (
+          (incoming().status == 'in_progress' && incoming().earnedMarks == 0 && incoming().correctCount == 0 && incoming().percentage == 0)
+          || incoming().status == 'completed'
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(attemptId)
+        && isValidQuizAttempt(incoming())
+        && incoming().userId == existing().userId
+        && incoming().quizId == existing().quizId
+        && incoming().subjectId == existing().subjectId
+        && incoming().quizDate == existing().quizDate
+        && incoming().mode == existing().mode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1 (Owner Save Progress Draft while in_progress)
+          (
+            existing().userId == request.auth.uid
+            && existing().status == 'in_progress'
+            && incoming().status == 'in_progress'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['answers', 'questionIds', 'attemptedCount', 'updatedAt'])
+          )
+          ||
+          // Action 2 (Owner Submit Attempt — terminal transition in_progress -> completed)
+          (
+            existing().userId == request.auth.uid
+            && existing().status == 'in_progress'
+            && incoming().status == 'completed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'answers',
+              'questionIds',
+              'status',
+              'earnedMarks',
+              'totalMarks',
+              'correctCount',
+              'attemptedCount',
+              'totalQuestions',
+              'percentage',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 3 (Admin correction override)
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'earnedMarks',
+              'totalMarks',
+              'correctCount',
+              'attemptedCount',
+              'totalQuestions',
+              'percentage',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(attemptId)
+        && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // MODERATED QUIZ QUESTION REPORTS / STUDENT CONCERNS COLLECTION
+    // =========================================================================
+    match /quizQuestionReports/{reportId} {
+      function isValidQuestionReport(data) {
+        return data.keys().hasAll([
+            'questionKey',
+            'subjectId',
+            'quizDate',
+            'questionNo',
+            'questionSnippet',
+            'standardRef',
+            'issueCategory',
+            'concernText',
+            'reporterId',
+            'reporterName',
+            'status',
+            'adminResolutionNote',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'questionKey',
+            'subjectId',
+            'quizDate',
+            'questionNo',
+            'questionSnippet',
+            'standardRef',
+            'issueCategory',
+            'concernText',
+            'reporterId',
+            'reporterName',
+            'status',
+            'adminResolutionNote',
+            'createdAt',
+            'updatedAt'
+          ])
+          && isValidId(data.questionKey) && data.questionKey.size() >= 3
+          && data.subjectId in ['fr', 'afm', 'audit', 'dt', 'idt']
+          && data.quizDate is string && data.quizDate.size() == 10 && data.quizDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && data.questionNo is string && data.questionNo.size() >= 1 && data.questionNo.size() <= 32
+          && data.questionSnippet is string && data.questionSnippet.size() >= 1 && data.questionSnippet.size() <= 240
+          && data.standardRef is string && data.standardRef.size() <= 80
+          && data.issueCategory in ['wrong_answer', 'ambiguous_question', 'outdated_law', 'calculation_error', 'other']
+          && data.concernText is string && data.concernText.size() >= 10 && data.concernText.size() <= 1500
+          && isValidId(data.reporterId)
+          && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80
+          && data.status in ['pending', 'accepted', 'dismissed']
+          && data.adminResolutionNote is string && data.adminResolutionNote.size() <= 500
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isVerifiedUser()
+        && isValidId(reportId)
+        && (isAdmin() || (resource != null && existing().reporterId == request.auth.uid));
+
+      allow list: if isVerifiedUser()
+        && (resource.data.reporterId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidQuestionReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminResolutionNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidQuestionReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().questionKey == existing().questionKey
+        && incoming().subjectId == existing().subjectId
+        && incoming().quizDate == existing().quizDate
+        && incoming().questionNo == existing().questionNo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1 (Admin Moderation: accept, dismiss, or reopen a student's concern)
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminResolutionNote', 'updatedAt'])
+          )
+          ||
+          // Tier 2 (Reporter Edit: only while report is still pending; accepted/dismissed are terminal)
+          (
+            existing().reporterId == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status == 'pending'
+            && incoming().adminResolutionNote == existing().adminResolutionNote
+            && incoming().diff(existing()).affectedKeys().hasOnly(['issueCategory', 'concernText', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(reportId)
+        && (
+          (existing().reporterId == request.auth.uid && existing().status == 'pending')
+          || isAdmin()
+        );
+    }
+
+    // =========================================================================
+    // ADMIN-VERIFIED OFFICIAL QUESTION REMARKS / ERRATA COLLECTION
+    // =========================================================================
+    match /quizQuestionRemarks/{questionKey} {
+      function isValidQuestionRemark(data, docQuestionKey) {
+        return data.keys().hasAll([
+            'questionKey',
+            'subjectId',
+            'quizDate',
+            'questionNo',
+            'questionSnippet',
+            'remarkType',
+            'remarkText',
+            'sourceMode',
+            'creditedUserName',
+            'sourceReportId',
+            'isActive',
+            'visibility',
+            'updatedByAdminId',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'questionKey',
+            'subjectId',
+            'quizDate',
+            'questionNo',
+            'questionSnippet',
+            'remarkType',
+            'remarkText',
+            'sourceMode',
+            'creditedUserName',
+            'sourceReportId',
+            'isActive',
+            'visibility',
+            'updatedByAdminId',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.questionKey == docQuestionKey
+          && isValidId(data.questionKey) && data.questionKey.size() >= 3
+          && data.subjectId in ['fr', 'afm', 'audit', 'dt', 'idt']
+          && data.quizDate is string && data.quizDate.size() == 10 && data.quizDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && data.questionNo is string && data.questionNo.size() >= 1 && data.questionNo.size() <= 32
+          && data.questionSnippet is string && data.questionSnippet.size() >= 1 && data.questionSnippet.size() <= 240
+          && data.remarkType in ['answer_correction', 'exception', 'clarification', 'errata']
+          && data.remarkText is string && data.remarkText.size() >= 5 && data.remarkText.size() <= 2000
+          && data.sourceMode in ['user_verified', 'admin_modified', 'admin_custom']
+          && data.creditedUserName is string && data.creditedUserName.size() <= 80
+          && data.sourceReportId is string && data.sourceReportId.size() <= 128
+          && data.isActive is bool
+          && data.visibility == 'public'
+          && isValidId(data.updatedByAdminId)
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(questionKey)
+        && (isAdmin() || (resource != null && existing().visibility == 'public'));
+      allow list: if resource.data.visibility == 'public';
+
+      allow create: if isAdmin()
+        && isValidId(questionKey)
+        && isValidQuestionRemark(incoming(), questionKey)
+        && incoming().updatedByAdminId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(questionKey)
+        && isValidQuestionRemark(incoming(), questionKey)
+        && incoming().questionKey == existing().questionKey
+        && incoming().subjectId == existing().subjectId
+        && incoming().quizDate == existing().quizDate
+        && incoming().visibility == existing().visibility
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByAdminId == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'questionNo',
+          'questionSnippet',
+          'remarkType',
+          'remarkText',
+          'sourceMode',
+          'creditedUserName',
+          'sourceReportId',
+          'isActive',
+          'updatedByAdminId',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(questionKey);
+    }
+
+    // =========================================================================
+    // WRITE-ONLY CHAPTER SUGGESTIONS (ADMIN-ONLY ON-DEMAND READ & TRIAGE)
+    // =========================================================================
+    match /chapterSuggestions/{suggestionId} {
+      function isValidChapterSuggestion(data) {
+        return data.keys().hasAll([
+            'subjectId',
+            'chapterKey',
+            'chapterTitle',
+            'suggestionCategory',
+            'suggestionText',
+            'authorId',
+            'authorName',
+            'status',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'subjectId',
+            'chapterKey',
+            'chapterTitle',
+            'suggestionCategory',
+            'suggestionText',
+            'authorId',
+            'authorName',
+            'status',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.subjectId in ['fr', 'afm', 'audit', 'dt', 'idt']
+          && isValidId(data.chapterKey)
+          && data.chapterTitle is string && data.chapterTitle.size() >= 2 && data.chapterTitle.size() <= 160
+          && data.suggestionCategory in ['missing_topic', 'correction', 'more_examples', 'audio_request', 'other']
+          && data.suggestionText is string && data.suggestionText.size() >= 8 && data.suggestionText.size() <= 2000
+          && isValidId(data.authorId)
+          && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+          && data.status in ['new', 'reviewed', 'archived']
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      // Strictly admin-only read/list: students cannot read or review suggestions after posting
+      allow get: if isAdmin() && isValidId(suggestionId);
+      allow list: if isAdmin();
+
+      // Any verified signed-in user can submit a new chapter suggestion
+      allow create: if isVerifiedUser()
+        && isValidId(suggestionId)
+        && isValidChapterSuggestion(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Admin-only status triage (users cannot edit/review after posting)
+      allow update: if isAdmin()
+        && isValidId(suggestionId)
+        && isValidChapterSuggestion(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().subjectId == existing().subjectId
+        && incoming().chapterKey == existing().chapterKey
+        && incoming().chapterTitle == existing().chapterTitle
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(suggestionId);
+    }
+
+    // =========================================================================
+    // ZERO-KNOWLEDGE ENCRYPTED DESCRIPTIVE VAULT (STRICT OWNER-ONLY, ZERO ADMIN ACCESS)
+    // =========================================================================
+    match /descriptiveSubmissions/{submissionId} {
+      function isValidVaultEntry(data) {
+        return data.keys().hasAll([
+            'ownerId',
+            'ownerEmailHash',
+            'subjectId',
+            'questionId',
+            'mode',
+            'encryptionAlgo',
+            'saltHex',
+            'payloadIvHex',
+            'encryptedPayload',
+            'chunkCount',
+            'totalCipherBytes',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'ownerId',
+            'ownerEmailHash',
+            'subjectId',
+            'questionId',
+            'mode',
+            'encryptionAlgo',
+            'saltHex',
+            'payloadIvHex',
+            'encryptedPayload',
+            'chunkCount',
+            'totalCipherBytes',
+            'createdAt',
+            'updatedAt'
+          ])
+          && isValidId(data.ownerId)
+          && data.ownerEmailHash is string && data.ownerEmailHash.size() == 64 && data.ownerEmailHash.matches('^[a-f0-9]{64}$')
+          && data.subjectId in ['fr', 'afm', 'audit', 'dt', 'idt']
+          && isValidId(data.questionId)
+          && data.mode in ['typed', 'pdf', 'images']
+          && data.encryptionAlgo == 'AES-256-GCM-PBKDF2'
+          && data.saltHex is string && data.saltHex.size() == 32 && data.saltHex.matches('^[a-f0-9]{32}$')
+          && data.payloadIvHex is string && data.payloadIvHex.size() == 24 && data.payloadIvHex.matches('^[a-f0-9]{24}$')
+          && data.encryptedPayload is string && data.encryptedPayload.size() >= 16 && data.encryptedPayload.size() <= 250000
+          && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 12
+          && data.totalCipherBytes is int && data.totalCipherBytes >= 0 && data.totalCipherBytes <= 6000000
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      // Strictly owner-only: NO isAdmin() access so not even admin can view or query another student's vault
+      allow get: if isVerifiedUser()
+        && isValidId(submissionId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isValidVaultEntry(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isValidVaultEntry(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerEmailHash == existing().ownerEmailHash
+        && incoming().subjectId == existing().subjectId
+        && incoming().questionId == existing().questionId
+        && incoming().mode == existing().mode
+        && incoming().encryptionAlgo == existing().encryptionAlgo
+        && incoming().saltHex == existing().saltHex
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'payloadIvHex',
+          'encryptedPayload',
+          'chunkCount',
+          'totalCipherBytes',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(submissionId)
+        && existing().ownerId == request.auth.uid;
+
+      // =======================================================================
+      // ENCRYPTED BINARY ATTACHMENT CHUNKS (Master Gate on parent ownership)
+      // =======================================================================
+      match /encryptedChunks/{chunkId} {
+        function isValidVaultChunk(data, parentSubmissionId) {
+          return data.keys().hasAll([
+              'submissionId',
+              'ownerId',
+              'attachmentIndex',
+              'chunkIndex',
+              'totalChunks',
+              'ivHex',
+              'cipherData',
+              'createdAt'
+            ])
+            && data.keys().hasOnly([
+              'submissionId',
+              'ownerId',
+              'attachmentIndex',
+              'chunkIndex',
+              'totalChunks',
+              'ivHex',
+              'cipherData',
+              'createdAt'
+            ])
+            && data.submissionId == parentSubmissionId
+            && isValidId(data.submissionId)
+            && isValidId(data.ownerId)
+            && data.attachmentIndex is int && data.attachmentIndex >= 0 && data.attachmentIndex <= 5
+            && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 11
+            && data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 12
+            && data.chunkIndex < data.totalChunks
+            && data.ivHex is string && data.ivHex.size() == 24 && data.ivHex.matches('^[a-f0-9]{24}$')
+            && data.cipherData is string && data.cipherData.size() >= 16 && data.cipherData.size() <= 450000
+            && data.createdAt is timestamp;
+        }
+
+        // Master Gate: verify both chunk ownership and parent vault entry ownership (zero admin access)
+        allow get: if isVerifiedUser()
+          && isValidId(submissionId)
+          && isValidId(chunkId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/descriptiveSubmissions/$(submissionId))
+          && get(/databases/$(database)/documents/descriptiveSubmissions/$(submissionId)).data.ownerId == request.auth.uid;
+
+        allow list: if isVerifiedUser()
+          && resource.data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/descriptiveSubmissions/$(submissionId)).data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(submissionId)
+          && isValidId(chunkId)
+          && isValidVaultChunk(incoming(), submissionId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/descriptiveSubmissions/$(submissionId))
+          && get(/databases/$(database)/documents/descriptiveSubmissions/$(submissionId)).data.ownerId == request.auth.uid;
+
+        // Immutable binary chunks once written
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(submissionId)
+          && isValidId(chunkId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/descriptiveSubmissions/$(submissionId))
+          && get(/databases/$(database)/documents/descriptiveSubmissions/$(submissionId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // =========================================================================
+    // PUBLIC CA FINAL DOUBTS COLLECTION
+    // =========================================================================
+    match /doubts/{doubtId} {
+      function isValidDoubt(data) {
+        return data.keys().hasAll([
+            'subjectId',
+            'chapterTitle',
+            'standardTag',
+            'title',
+            'body',
+            'authorId',
+            'authorName',
+            'status',
+            'replyCount',
+            'lastReplyId',
+            'visibility',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'subjectId',
+            'chapterTitle',
+            'standardTag',
+            'title',
+            'body',
+            'authorId',
+            'authorName',
+            'status',
+            'replyCount',
+            'lastReplyId',
+            'visibility',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.subjectId in ['fr', 'afm', 'audit', 'dt', 'idt']
+          && data.chapterTitle is string && data.chapterTitle.size() >= 2 && data.chapterTitle.size() <= 140
+          && data.standardTag is string && data.standardTag.size() <= 40
+          && data.title is string && data.title.size() >= 8 && data.title.size() <= 160
+          && data.body is string && data.body.size() >= 15 && data.body.size() <= 4000
+          && isValidId(data.authorId)
+          && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+          && data.status in ['open', 'resolved']
+          && data.replyCount is int && data.replyCount >= 0 && data.replyCount <= 10000
+          && data.lastReplyId is string && data.lastReplyId.size() <= 128
+          && data.visibility == 'public'
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(doubtId) && existing().visibility == 'public';
+      allow list: if resource.data.visibility == 'public';
+
+      allow create: if isVerifiedUser()
+        && isValidId(doubtId)
+        && isValidDoubt(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().replyCount == 0
+        && incoming().lastReplyId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(doubtId)
+        && isValidDoubt(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().visibility == existing().visibility
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1 (Admin): moderation, reopening resolved doubts, or adjusting replyCount
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'chapterTitle', 'standardTag', 'status', 'replyCount', 'updatedAt'])
+          )
+          ||
+          // Tier 1 (Author Edit Content): only while doubt is still open
+          (
+            existing().authorId == request.auth.uid
+            && existing().status == 'open'
+            && incoming().status == 'open'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'chapterTitle', 'standardTag', 'updatedAt'])
+          )
+          ||
+          // Tier 1 (Author Mark Resolved): terminal transition from open -> resolved
+          (
+            existing().authorId == request.auth.uid
+            && existing().status == 'open'
+            && incoming().status == 'resolved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          // Tier 2 (Community Atomic Reply Counter Sync): mathematically bound to a brand-new reply created in the same batch
+          (
+            existing().status == 'open'
+            && incoming().status == 'open'
+            && incoming().replyCount == existing().replyCount + 1
+            && isValidId(incoming().lastReplyId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'lastReplyId', 'updatedAt'])
+            && !exists(/databases/$(database)/documents/doubts/$(doubtId)/replies/$(incoming().lastReplyId))
+            && existsAfter(/databases/$(database)/documents/doubts/$(doubtId)/replies/$(incoming().lastReplyId))
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(doubtId)
+        && (existing().authorId == request.auth.uid || isAdmin());
+
+      // =======================================================================
+      // NESTED REPLIES SUBCOLLECTION (Master Gate on parent doubt)
+      // =======================================================================
+      match /replies/{replyId} {
+        function isValidReply(data, parentDoubtId) {
+          return data.keys().hasAll([
+              'doubtId',
+              'body',
+              'authorId',
+              'authorName',
+              'isVerifiedAnswer',
+              'visibility',
+              'createdAt',
+              'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'doubtId',
+              'body',
+              'authorId',
+              'authorName',
+              'isVerifiedAnswer',
+              'visibility',
+              'createdAt',
+              'updatedAt'
+            ])
+            && data.doubtId == parentDoubtId
+            && data.body is string && data.body.size() >= 5 && data.body.size() <= 3000
+            && isValidId(data.authorId)
+            && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+            && data.isVerifiedAnswer is bool
+            && data.visibility == 'public'
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if isValidId(doubtId) && isValidId(replyId) && existing().visibility == 'public';
+        allow list: if resource.data.visibility == 'public';
+
+        allow create: if isVerifiedUser()
+          && isValidId(doubtId)
+          && isValidId(replyId)
+          && isValidReply(incoming(), doubtId)
+          && incoming().authorId == request.auth.uid
+          && (incoming().isVerifiedAnswer == false || isAdmin())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/doubts/$(doubtId))
+          && (
+            get(/databases/$(database)/documents/doubts/$(doubtId)).data.status == 'open'
+            || isAdmin()
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(doubtId)
+          && isValidId(replyId)
+          && isValidReply(incoming(), doubtId)
+          && incoming().doubtId == existing().doubtId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().visibility == existing().visibility
+          && incoming().updatedAt == request.time
+          && (
+            // Author edits reply body only (cannot self-verify)
+            (
+              existing().authorId == request.auth.uid
+              && incoming().isVerifiedAnswer == existing().isVerifiedAnswer
+              && incoming().diff(existing()).affectedKeys().hasOnly(['body', 'updatedAt'])
+            )
+            ||
+            // Admin verifies or moderates answer
+            (
+              isAdmin()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['isVerifiedAnswer', 'body', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(doubtId)
+          && isValidId(replyId)
+          && (existing().authorId == request.auth.uid || isAdmin());
+      }
+    }
+  }
+}

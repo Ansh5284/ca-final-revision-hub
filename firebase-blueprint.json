@@ -1,0 +1,775 @@
+{
+  "entities": {
+    "Doubt": {
+      "title": "Doubt",
+      "description": "A CA Final student doubt thread tagged by subject and chapter.",
+      "type": "object",
+      "properties": {
+        "subjectId": {
+          "type": "string",
+          "enum": ["fr", "afm", "audit", "dt", "idt"],
+          "description": "Subject identifier matching the 5 CA Final papers."
+        },
+        "chapterTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Chapter or section title related to the doubt."
+        },
+        "standardTag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Optional standard or section reference (e.g., Ind AS 115, SA 315)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 160,
+          "description": "Short summary question title."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 15,
+          "maxLength": 4000,
+          "description": "Detailed doubt description."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the doubt author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public display name of the author (no email/PII)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"],
+          "description": "Thread status; resolved is terminal for non-admin users."
+        },
+        "replyCount": {
+          "type": "number",
+          "description": "Total number of replies on this doubt."
+        },
+        "lastReplyId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Document ID of the most recent reply for atomic batch verification."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit public forum visibility flag enforced by list rules."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the doubt was posted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "subjectId",
+        "chapterTitle",
+        "standardTag",
+        "title",
+        "body",
+        "authorId",
+        "authorName",
+        "status",
+        "replyCount",
+        "lastReplyId",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DoubtReply": {
+      "title": "DoubtReply",
+      "description": "A community reply or verified answer to a specific CA Final doubt.",
+      "type": "object",
+      "properties": {
+        "doubtId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent doubt document ID."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 3000,
+          "description": "Explanation or answer text."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the reply author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public display name of the reply author (no email/PII)."
+        },
+        "isVerifiedAnswer": {
+          "type": "boolean",
+          "description": "Admin-only flag marking an answer as verified."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit public forum visibility flag enforced by list rules."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the reply was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the reply was last updated."
+        }
+      },
+      "required": [
+        "doubtId",
+        "body",
+        "authorId",
+        "authorName",
+        "isVerifiedAnswer",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "A signed-in student's saved quiz progress or completed result for a date-wise, chapter-wise, or random CA Final quiz.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student who owns this attempt."
+        },
+        "quizId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the quiz attempted."
+        },
+        "quizTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200,
+          "description": "Human-readable title of the quiz."
+        },
+        "subjectId": {
+          "type": "string",
+          "enum": ["fr", "afm", "audit", "dt", "idt"],
+          "description": "CA Final subject code."
+        },
+        "quizDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date (YYYY-MM-DD) of the quiz or custom attempt for calendar lookup."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["date", "chapter", "random"],
+          "description": "How this quiz session was created."
+        },
+        "filterLabel": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Optional summary of selected chapter/standard/random criteria."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["in_progress", "completed"],
+          "description": "Lifecycle status; completed is terminal for non-admin users."
+        },
+        "answers": {
+          "type": "object",
+          "description": "Map of questionId to chosen option key (e.g. 'A', 'B', 'C', 'D'). Bounded to 150 entries."
+        },
+        "questionIds": {
+          "type": "array",
+          "description": "Ordered list of question IDs included in this attempt (max 150 strings)."
+        },
+        "earnedMarks": {
+          "type": "number",
+          "description": "Marks scored on the attempt."
+        },
+        "totalMarks": {
+          "type": "number",
+          "description": "Maximum marks for the attempt."
+        },
+        "correctCount": {
+          "type": "number",
+          "description": "Number of correctly answered questions."
+        },
+        "attemptedCount": {
+          "type": "number",
+          "description": "Number of questions answered."
+        },
+        "totalQuestions": {
+          "type": "number",
+          "description": "Total number of questions in the attempt."
+        },
+        "percentage": {
+          "type": "number",
+          "description": "Rounded integer score percentage (0-100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the attempt was first saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest save or submission."
+        }
+      },
+      "required": [
+        "userId",
+        "quizId",
+        "quizTitle",
+        "subjectId",
+        "quizDate",
+        "mode",
+        "filterLabel",
+        "status",
+        "answers",
+        "questionIds",
+        "earnedMarks",
+        "totalMarks",
+        "correctCount",
+        "attemptedCount",
+        "totalQuestions",
+        "percentage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuizQuestionReport": {
+      "title": "QuizQuestionReport",
+      "description": "A signed-in student's reported concern or review about an AI-generated quiz question or answer key.",
+      "type": "object",
+      "properties": {
+        "questionKey": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Canonical cross-quiz identifier for the specific question (subjectId__quizDate__questionNo)."
+        },
+        "subjectId": {
+          "type": "string",
+          "enum": ["fr", "afm", "audit", "dt", "idt"],
+          "description": "CA Final subject identifier."
+        },
+        "quizDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date (YYYY-MM-DD) of the source weekly quiz."
+        },
+        "questionNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Display question number (e.g. Q5)."
+        },
+        "questionSnippet": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Short excerpt of the question stem to help the admin locate and review it quickly."
+        },
+        "standardRef": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Ind AS / SA / chapter reference tagged on the question."
+        },
+        "issueCategory": {
+          "type": "string",
+          "enum": ["wrong_answer", "ambiguous_question", "outdated_law", "calculation_error", "other"],
+          "description": "Type of problem reported by the student."
+        },
+        "concernText": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500,
+          "description": "Detailed explanation of the student's concern or suggested correction."
+        },
+        "reporterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the reporting student."
+        },
+        "reporterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public display name of the reporting student (no email/PII)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "dismissed"],
+          "description": "Moderation lifecycle status; accepted and dismissed are terminal for non-admin users."
+        },
+        "adminResolutionNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Optional short status note set by admin when accepting or dismissing the report."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the report was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest moderation update."
+        }
+      },
+      "required": [
+        "questionKey",
+        "subjectId",
+        "quizDate",
+        "questionNo",
+        "questionSnippet",
+        "standardRef",
+        "issueCategory",
+        "concernText",
+        "reporterId",
+        "reporterName",
+        "status",
+        "adminResolutionNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuizQuestionRemark": {
+      "title": "QuizQuestionRemark",
+      "description": "Single curated, admin-verified official remark or errata notice shown to all students on a specific quiz question.",
+      "type": "object",
+      "properties": {
+        "questionKey": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Canonical cross-quiz question identifier matching the document ID."
+        },
+        "subjectId": {
+          "type": "string",
+          "enum": ["fr", "afm", "audit", "dt", "idt"],
+          "description": "CA Final subject identifier."
+        },
+        "quizDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date (YYYY-MM-DD) of the source weekly quiz."
+        },
+        "questionNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Display question number (e.g. Q5)."
+        },
+        "questionSnippet": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Short excerpt of the question stem for admin reference."
+        },
+        "remarkType": {
+          "type": "string",
+          "enum": ["answer_correction", "exception", "clarification", "errata"],
+          "description": "Nature of the admin-verified remark displayed on the question."
+        },
+        "remarkText": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2000,
+          "description": "Curated remark text shown to students (either accepted user remark, admin-modified version, or admin's own remark)."
+        },
+        "sourceMode": {
+          "type": "string",
+          "enum": ["user_verified", "admin_modified", "admin_custom"],
+          "description": "Indicates whether admin published the student's remark verbatim, edited it, or authored a custom remark."
+        },
+        "creditedUserName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Optional public display name of the student credited for spotting the issue (no PII)."
+        },
+        "sourceReportId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Optional ID of the accepted QuizQuestionReport that triggered this remark."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether this remark is currently displayed to students (admin can hide once the source JSON is fixed)."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit public visibility flag enforced by list rules."
+        },
+        "updatedByAdminId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the verified admin who last published or edited this remark."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the official remark was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest edit."
+        }
+      },
+      "required": [
+        "questionKey",
+        "subjectId",
+        "quizDate",
+        "questionNo",
+        "questionSnippet",
+        "remarkType",
+        "remarkText",
+        "sourceMode",
+        "creditedUserName",
+        "sourceReportId",
+        "isActive",
+        "visibility",
+        "updatedByAdminId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChapterSuggestion": {
+      "title": "ChapterSuggestion",
+      "description": "A signed-in student's private chapter-wise content suggestion; write-only for students and readable on demand exclusively by verified admin.",
+      "type": "object",
+      "properties": {
+        "subjectId": {
+          "type": "string",
+          "enum": ["fr", "afm", "audit", "dt", "idt"],
+          "description": "CA Final subject identifier."
+        },
+        "chapterKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Sanitized canonical chapter key."
+        },
+        "chapterTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Human-readable chapter heading."
+        },
+        "suggestionCategory": {
+          "type": "string",
+          "enum": ["missing_topic", "correction", "more_examples", "audio_request", "other"],
+          "description": "Category of the student's chapter suggestion."
+        },
+        "suggestionText": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 2000,
+          "description": "Detailed chapter improvement suggestion."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the submitting student."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public display name of the submitting student (no email/PII)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "archived"],
+          "description": "Admin triage status; always created as 'new'."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the suggestion was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "subjectId",
+        "chapterKey",
+        "chapterTitle",
+        "suggestionCategory",
+        "suggestionText",
+        "authorId",
+        "authorName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DescriptiveVaultEntry": {
+      "title": "DescriptiveVaultEntry",
+      "description": "A signed-in student's zero-knowledge AES-256-GCM encrypted descriptive answer submission, working notes, and AI evaluation report. Strictly owner-only; even admin cannot read or decrypt.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning student."
+        },
+        "ownerEmailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of the owner's lowercase verified email (binds encryption without exposing raw email PII)."
+        },
+        "subjectId": {
+          "type": "string",
+          "enum": ["fr", "afm", "audit", "dt", "idt"],
+          "description": "CA Final subject identifier."
+        },
+        "questionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the descriptive question attempted (built-in or custom)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["typed", "pdf", "images"],
+          "description": "Submission mode (typed canvas, uploaded PDF, or handwritten page images)."
+        },
+        "encryptionAlgo": {
+          "type": "string",
+          "enum": ["AES-256-GCM-PBKDF2"],
+          "description": "Client-side zero-knowledge encryption algorithm identifier."
+        },
+        "saltHex": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]{32}$",
+          "description": "16-byte random hex salt used with PBKDF2-SHA256."
+        },
+        "payloadIvHex": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 24,
+          "pattern": "^[a-f0-9]{24}$",
+          "description": "12-byte AES-GCM initialization vector for the encrypted payload."
+        },
+        "encryptedPayload": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 250000,
+          "description": "Base64 AES-256-GCM ciphertext containing question title, typed answer/canvas blocks, saved variables, attachment metadata, and AI evaluation."
+        },
+        "chunkCount": {
+          "type": "number",
+          "description": "Number of encrypted binary attachment chunks stored in encryptedChunks subcollection (0 to 12)."
+        },
+        "totalCipherBytes": {
+          "type": "number",
+          "description": "Total encrypted binary size across chunks in bytes (0 to 6000000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the encrypted vault entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmailHash",
+        "subjectId",
+        "questionId",
+        "mode",
+        "encryptionAlgo",
+        "saltHex",
+        "payloadIvHex",
+        "encryptedPayload",
+        "chunkCount",
+        "totalCipherBytes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DescriptiveVaultChunk": {
+      "title": "DescriptiveVaultChunk",
+      "description": "An immutable AES-256-GCM encrypted binary chunk of a student's uploaded PDF or handwritten image attachment, strictly bound to its parent DescriptiveVaultEntry.",
+      "type": "object",
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent DescriptiveVaultEntry document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning student."
+        },
+        "attachmentIndex": {
+          "type": "number",
+          "description": "Zero-based attachment index (0..5)."
+        },
+        "chunkIndex": {
+          "type": "number",
+          "description": "Zero-based ordered chunk index within the attachment (0..11)."
+        },
+        "totalChunks": {
+          "type": "number",
+          "description": "Total chunks belonging to this attachment (1..12)."
+        },
+        "ivHex": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 24,
+          "pattern": "^[a-f0-9]{24}$",
+          "description": "12-byte AES-GCM IV hex used for encrypting this attachment."
+        },
+        "cipherData": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 450000,
+          "description": "Base64 ciphertext slice (bounded <= 450 KB to stay well under Firestore's 1 MiB document limit)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the chunk was written."
+        }
+      },
+      "required": [
+        "submissionId",
+        "ownerId",
+        "attachmentIndex",
+        "chunkIndex",
+        "totalChunks",
+        "ivHex",
+        "cipherData",
+        "createdAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Optional admin membership lookup document keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Admin role marker."
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/doubts/{doubtId}": {
+      "schema": { "$ref": "#/entities/Doubt" },
+      "description": "Public CA Final student doubt threads."
+    },
+    "/doubts/{doubtId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/DoubtReply" },
+      "description": "Community answers and explanations nested under each doubt."
+    },
+    "/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Private per-user CA Final quiz progress drafts and completed score records."
+    },
+    "/quizQuestionReports/{reportId}": {
+      "schema": { "$ref": "#/entities/QuizQuestionReport" },
+      "description": "Student-submitted concerns/reviews on specific quiz questions, private to reporter and verified admin."
+    },
+    "/quizQuestionRemarks/{questionKey}": {
+      "schema": { "$ref": "#/entities/QuizQuestionRemark" },
+      "description": "Admin-verified official remarks/errata displayed publicly on specific quiz questions across date, chapter, and random modes."
+    },
+    "/chapterSuggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/ChapterSuggestion" },
+      "description": "Write-only student chapter-wise suggestions readable exclusively on demand by verified admin."
+    },
+    "/descriptiveSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/DescriptiveVaultEntry" },
+      "description": "Zero-knowledge encrypted descriptive answer submissions strictly private to the owning student (zero admin read access)."
+    },
+    "/descriptiveSubmissions/{submissionId}/encryptedChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/DescriptiveVaultChunk" },
+      "description": "Immutable AES-256-GCM encrypted binary chunks for uploaded PDF/image answer sheets strictly private to the owning student."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-restricted admin UID allowlist."
+    }
+  }
+}

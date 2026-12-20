@@ -1,0 +1,716 @@
+{
+  "metadata": {
+    "Date": "2026-12-10",
+    "Subject": "CA Final - Financial Reporting (Indian Accounting Standards - Ind AS)",
+    "Quiz_Title": "CA Final FR Deep Analysis Quiz #1 — Integrated Case Studies & Ind AS Carve-Outs/Carve-Ins",
+    "Total_Questions": 40,
+    "Structure": {
+      "Case_Studies": 6,
+      "Case_Study_MCQs": 36,
+      "Standalone_MCQs": 4
+    },
+    "Ind_AS_Focus": {
+      "Ind AS 115": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4",
+        "Q5"
+      ],
+      "Ind AS 37": [
+        "Q6"
+      ],
+      "Ind AS 116": [
+        "Q7",
+        "Q8",
+        "Q9",
+        "Q10",
+        "Q11",
+        "Q12"
+      ],
+      "Ind AS 32": [
+        "Q13",
+        "Q14"
+      ],
+      "Ind AS 109": [
+        "Q14",
+        "Q15",
+        "Q16",
+        "Q17",
+        "Q18"
+      ],
+      "Ind AS 103": [
+        "Q19",
+        "Q20",
+        "Q21",
+        "Q22",
+        "Q23"
+      ],
+      "Ind AS 12": [
+        "Q20"
+      ],
+      "Ind AS 110": [
+        "Q24"
+      ],
+      "Ind AS 101": [
+        "Q25",
+        "Q26",
+        "Q27"
+      ],
+      "Ind AS 40": [
+        "Q28"
+      ],
+      "Ind AS 1": [
+        "Q29"
+      ],
+      "Ind AS 28": [
+        "Q30"
+      ],
+      "Ind AS 19": [
+        "Q31",
+        "Q32",
+        "Q33",
+        "Q34"
+      ],
+      "Ind AS 102": [
+        "Q35"
+      ],
+      "Ind AS 33": [
+        "Q36"
+      ],
+      "Ind AS 105": [
+        "Q37"
+      ],
+      "Ind AS 36": [
+        "Q37"
+      ],
+      "Ind AS 23": [
+        "Q38"
+      ],
+      "Ind AS 113": [
+        "Q39"
+      ],
+      "Ind AS 41": [
+        "Q39"
+      ],
+      "Ind AS 7": [
+        "Q40"
+      ],
+      "Ind AS 21": [
+        "Q40"
+      ]
+    },
+    "Carve_Outs_And_Carve_Ins_Tested": [
+      "Ind AS 32 vs IAS 32: Equity classification of conversion option in Foreign Currency Convertible Bonds (FCCBs) (Q13)",
+      "Ind AS 103 vs IFRS 3: Bargain purchase gain recognised in OCI/Capital Reserve instead of Profit or Loss (Q22)",
+      "Ind AS 103 vs IFRS 3 (Carve-in): Mandatory Pooling of Interests Method for Common Control Business Combinations (Q23)",
+      "Ind AS 101 vs IFRS 1: Previous GAAP carrying value as Deemed Cost exemption for PPE/Investment Property (Q26)",
+      "Ind AS 101 vs IFRS 1: Continuation of Previous GAAP accounting policy for long-term foreign currency monetary items (Q27)",
+      "Ind AS 40 vs IAS 40: Prohibition of Fair Value Model for Investment Property (Cost Model only) (Q28)",
+      "Ind AS 1 vs IAS 1: Non-current classification of loan covenant breach if waiver is obtained before approval of financial statements (Q29)",
+      "Ind AS 28 vs IAS 28: Impracticability exception for aligning associate accounting policies (Q30)",
+      "Ind AS 19 vs IAS 19: Mandatory use of Government Bond yields as discount rate for Indian currency defined benefit plans (Q33)"
+    ]
+  },
+  "questions": [
+    {
+      "type": "case_study",
+      "case_study_id": "CS1",
+      "title": "Multi-Element Tech Contracts, Modifications, Variable Consideration & Onerous Contracts",
+      "ind_as_covered": [
+        "Ind AS 115",
+        "Ind AS 37"
+      ],
+      "case_scenario": "Apex Tech Solutions Ltd. (Apex), a listed Indian IT and hardware solutions provider, enters into several complex customer contracts during FY 2026-27:\n\n1. Enterprise Bundle Contract: On 1 April 2026, Apex signs a contract with Metro Corp for ₹200 lakhs to deliver specialized Server Hardware (standalone selling price ₹120 lakhs), a perpetual Software License that functions independently (standalone selling price ₹80 lakhs), and 2 years of Post-Contract Maintenance Services (standalone selling price ₹50 lakhs). Apex regularly sells the Server Hardware and Software License together as a bundle for ₹150 lakhs, while Maintenance Services are always sold standalone at ₹50 lakhs. All three promises are distinct performance obligations.\n\n2. Supply Contract Modification: Apex had an existing contract with Delta Ltd. to supply 100 distinct standard routers at ₹1,000 per router. After delivering 60 routers (control transferred), both parties modify the contract to supply an additional 40 distinct routers at ₹700 per router. The standalone selling price of a router on the modification date is ₹950.\n\n3. Retail Device Sales with Return Rights: During Q4, Apex sells 1,000 smart terminals to retail distributors at ₹5,000 each (cost ₹3,200 each) with an unconditional 60-day right of return. Based on historical data, Apex estimates an 8% return rate (80 units) with negligible recovery costs and expects returned units to be resold at a profit.\n\n4. Online Marketplace Arrangement: Apex operates a cloud marketplace where third-party vendors list and price their own SaaS add-ons. Apex processes payments, does not control the add-on before transfer to the end customer, bears no inventory risk, and retains a 15% commission on the gross billing of ₹400 lakhs.\n\n5. Milestone Billing & Onerous Fixed-Price Contract: Under a separate custom integration contract, Apex has satisfied Performance Obligation A (worth ₹30 lakhs), but its right to bill is legally conditional upon completing Performance Obligation B. Separately, a fixed-price government support contract has remaining unavoidable direct costs of ₹48 lakhs, an allocation of directly related depreciation of equipment used on the contract of ₹7 lakhs, general corporate overheads of ₹5 lakhs, remaining contract revenue of ₹42 lakhs, and a contractual cancellation penalty of ₹18 lakhs.",
+      "sub_questions": [
+        {
+          "question_no": "Q1",
+          "ind_as_tested": "Ind AS 115",
+          "question": "In the Enterprise Bundle Contract with Metro Corp (total price ₹200 lakhs), how should Apex allocate the transaction price across Server Hardware, Software License, and Maintenance Services?",
+          "options": {
+            "A": "Server Hardware ₹96 lakhs; Software License ₹64 lakhs; Maintenance Services ₹40 lakhs",
+            "B": "Server Hardware ₹90 lakhs; Software License ₹60 lakhs; Maintenance Services ₹50 lakhs",
+            "C": "Server Hardware ₹100 lakhs; Software License ₹50 lakhs; Maintenance Services ₹50 lakhs",
+            "D": "Server Hardware ₹120 lakhs; Software License ₹80 lakhs; Maintenance Services ₹Nil"
+          },
+          "correct_answer": "B",
+          "reason": "The sum of standalone selling prices is ₹250 lakhs (120 + 80 + 50), implying a total discount of ₹50 lakhs. Under Ind AS 115, a discount is allocated entirely to one or more (but not all) performance obligations if observable evidence shows the entire discount relates only to those obligations. Here, Hardware and Software are regularly sold together for ₹150 lakhs (a ₹50 lakh discount on their ₹200 lakh combined SSP), while Maintenance is always sold at ₹50 lakhs. Thus, the entire ₹50 lakh discount is allocated exclusively to Hardware and Software in proportion to their SSPs: Hardware = (120/200) × 150 = ₹90 lakhs; Software = (80/200) × 150 = ₹60 lakhs; Maintenance = ₹50 lakhs."
+        },
+        {
+          "question_no": "Q2",
+          "ind_as_tested": "Ind AS 115",
+          "question": "How should Apex account for the modification of the router supply contract with Delta Ltd., and what revenue per unit will be recognised for the remaining 80 routers?",
+          "options": {
+            "A": "As a separate contract; ₹1,000 for the remaining 40 original routers and ₹700 for the 40 additional routers",
+            "B": "Prospectively as termination of the existing contract and creation of a new contract; blended price of ₹850 per router for all 80 remaining routers",
+            "C": "Retrospectively via cumulative catch-up adjustment reducing previously recognised revenue",
+            "D": "Prospectively at the standalone selling price of ₹950 per router with a deferred loss"
+          },
+          "correct_answer": "B",
+          "reason": "Although the additional 40 routers are distinct, the additional consideration (₹700/unit) does not reflect their standalone selling price (₹950/unit), so the modification cannot be accounted for as a separate contract. Since the remaining goods (40 original + 40 new = 80 routers) are distinct from the 60 routers already transferred, Ind AS 115 requires prospective accounting as termination of the old contract and creation of a new contract. Remaining unrecognized consideration = (40 × ₹1,000) + (40 × ₹700) = ₹68,000, divided across 80 remaining routers = ₹850 per router."
+        },
+        {
+          "question_no": "Q3",
+          "ind_as_tested": "Ind AS 115",
+          "question": "For the 1,000 smart terminals sold with a 60-day right of return, what amounts should Apex recognise on the date of sale for Revenue, Refund Liability, and Right-to-Recover-Goods Asset respectively?",
+          "options": {
+            "A": "Revenue ₹50,00,000; Refund Liability ₹4,00,000; Asset ₹Nil",
+            "B": "Revenue ₹46,00,000; Refund Liability ₹4,00,000; Asset ₹2,56,000",
+            "C": "Revenue ₹46,00,000; Refund Liability ₹2,56,000; Asset ₹4,00,000",
+            "D": "Revenue ₹Nil until the 60-day return window expires"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 115, sales with a right of return involve variable consideration. Revenue is recognised only for consideration expected to be retained: 920 units × ₹5,000 = ₹46,00,000. A Refund Liability is recognised for expected returns: 80 units × ₹5,000 = ₹4,00,000. A separate Right-to-Recover-Goods Asset (presented separately from inventory) is recognised at the former carrying amount of the expected returned goods less expected recovery costs: 80 units × ₹3,200 = ₹2,56,000 (with corresponding reduction in Cost of Goods Sold)."
+        },
+        {
+          "question_no": "Q4",
+          "ind_as_tested": "Ind AS 115",
+          "question": "In the online cloud marketplace arrangement, how should Apex recognise revenue from the ₹400 lakhs of gross third-party SaaS add-on billings?",
+          "options": {
+            "A": "Recognise ₹400 lakhs as gross revenue and ₹340 lakhs as cost of sales as a Principal",
+            "B": "Recognise ₹60 lakhs as net commission revenue as an Agent",
+            "C": "Recognise ₹400 lakhs as gross revenue because Apex handles payment processing",
+            "D": "Defer the entire ₹60 lakhs until the third-party vendor's warranty expires"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 115, an entity is an Agent if it does not control the specified good or service before it is transferred to the customer. Indicators supporting agency here include: third-party vendors have primary responsibility for fulfilling the SaaS add-on, Apex has no inventory risk, and vendors set the pricing. Payment processing alone does not establish control. Therefore, Apex recognises only its net fee/commission: 15% × ₹400 lakhs = ₹60 lakhs."
+        },
+        {
+          "question_no": "Q5",
+          "ind_as_tested": "Ind AS 115",
+          "question": "In the custom integration contract, how should Apex classify the ₹30 lakhs recognised upon completing Performance Obligation A when billing is legally conditional upon completing Performance Obligation B?",
+          "options": {
+            "A": "Trade Receivable under Ind AS 109",
+            "B": "Contract Asset under Ind AS 115",
+            "C": "Unbilled Trade Receivable classified as Cash Equivalent",
+            "D": "Deferred Revenue (Contract Liability)"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 115, a Receivable is an entity's right to consideration that is unconditional (i.e., only the passage of time is required before payment is due). Because Apex's right to consideration for Performance Obligation A is conditioned on future performance (completing Performance Obligation B), it must be presented as a Contract Asset (though still assessed for impairment under Ind AS 109)."
+        },
+        {
+          "question_no": "Q6",
+          "ind_as_tested": "Ind AS 37",
+          "question": "For the fixed-price government support contract that has become onerous, what is the amount of the onerous contract provision to be recognised under Ind AS 37?",
+          "options": {
+            "A": "₹6 lakhs",
+            "B": "₹13 lakhs",
+            "C": "₹18 lakhs",
+            "D": "₹15 lakhs"
+          },
+          "correct_answer": "B",
+          "reason": "Ind AS 115 does not address onerous contracts, so Ind AS 37 applies. Under Ind AS 37 (as amended for Cost of Fulfilling a Contract), the cost of fulfilling a contract comprises costs that relate directly to the contract—both incremental costs (₹48 lakhs) and an allocation of other costs directly related to fulfilling contracts (₹7 lakhs equipment depreciation), totaling ₹55 lakhs (excluding ₹5 lakhs general corporate overheads). Net cost of fulfilling = ₹55 lakhs − ₹42 lakhs revenue = ₹13 lakhs. Unavoidable cost is the lower of cost of fulfilling (₹13 lakhs) and penalty for cancellation (₹18 lakhs), which is ₹13 lakhs."
+        }
+      ]
+    },
+    {
+      "type": "case_study",
+      "case_study_id": "CS2",
+      "title": "Lease Measurement, Partial Termination Modification, Sale & Leaseback and Lessor Accounting",
+      "ind_as_covered": [
+        "Ind AS 116"
+      ],
+      "case_scenario": "Bharat Logistics Ltd. (Bharat) enters into the following lease transactions:\n\n1. Warehouse Lease & Subsequent Partial Termination: On 1 April 2024, Bharat leases a 10,000 sq. ft. warehouse for 5 years at an annual fixed lease rental of ₹10,00,000 payable at the end of each year. Bharat incurs initial direct costs of ₹1,50,000, receives a lease incentive of ₹50,000 from the lessor at commencement, and incurs a contractual restoration obligation whose present value at commencement is ₹2,00,000. The interest rate implicit in the lease is not readily determinable; Bharat's incremental borrowing rate (IBR) at commencement is 10% p.a. [PVAF (10%, 5 years) = 3.7908]. Bharat depreciates the Right-of-Use (ROU) asset on a straight-line basis.\n\nAt the beginning of Year 3 (1 April 2026), due to business restructuring, Bharat and the lessor agree to modify the lease to reduce the leased space by 40% (to 6,000 sq. ft.) for the remaining 3 years, with revised annual lease payments of ₹6,50,000 payable at the end of each year. Bharat's revised IBR on 1 April 2026 is 12% p.a. [PVAF (12%, 3 years) = 2.4018].\n\n2. Sale and Leaseback Transaction: On 1 April 2026, Bharat sells an owned corporate office building (carrying amount ₹100 lakhs, fair value ₹180 lakhs) to an investor for ₹200 lakhs (transfer satisfies Ind AS 115 sale criteria) and immediately leases it back for 10 years at an annual rent of ₹25 lakhs. The present value of the 10-year lease payments at the market IBR is ₹150 lakhs.\n\n3. CPI-Linked Lease Escalation: On another separate 8-year equipment lease, rentals are linked to the Consumer Price Index (CPI) and reset at the start of Year 4. There is no change in lease term or scope.\n\n4. Sub-lease as Intermediate Lessor: Bharat sub-leases a portion of a leased depot (head lease remaining term: 6 years) to a third party for 5.5 years, transferring substantially all risks and rewards of the head-lease ROU asset.",
+      "sub_questions": [
+        {
+          "question_no": "Q7",
+          "ind_as_tested": "Ind AS 116",
+          "question": "On 1 April 2024 (commencement date), what are the initial carrying amounts of the Lease Liability and Right-of-Use (ROU) Asset for the warehouse lease?",
+          "options": {
+            "A": "Lease Liability ₹37,90,800; ROU Asset ₹38,90,800",
+            "B": "Lease Liability ₹37,90,800; ROU Asset ₹40,90,800",
+            "C": "Lease Liability ₹39,90,800; ROU Asset ₹41,40,800",
+            "D": "Lease Liability ₹37,90,800; ROU Asset ₹41,90,800"
+          },
+          "correct_answer": "B",
+          "reason": "Initial Lease Liability = PV of fixed lease payments = ₹10,00,000 × 3.7908 = ₹37,90,800. Under Ind AS 116, initial ROU Asset = Lease Liability (₹37,90,800) + Initial Direct Costs (₹1,50,000) − Lease Incentives received (₹50,000) + PV of restoration/dismantling obligation (₹2,00,000) = ₹40,90,800."
+        },
+        {
+          "question_no": "Q8",
+          "ind_as_tested": "Ind AS 116",
+          "question": "What are the carrying amounts of the Lease Liability and ROU Asset at the end of Year 2 (31 March 2026), immediately prior to the lease modification?",
+          "options": {
+            "A": "Lease Liability ₹24,86,868; ROU Asset ₹24,54,480",
+            "B": "Lease Liability ₹31,69,880; ROU Asset ₹32,72,640",
+            "C": "Lease Liability ₹24,86,868; ROU Asset ₹22,74,480",
+            "D": "Lease Liability ₹25,40,120; ROU Asset ₹24,54,480"
+          },
+          "correct_answer": "A",
+          "reason": "Year 1 Lease Liability: Opening ₹37,90,800 + Interest @10% (₹3,79,080) − Payment (₹10,00,000) = ₹31,69,880. Year 2 Lease Liability: Opening ₹31,69,880 + Interest @10% (₹3,16,988) − Payment (₹10,00,000) = ₹24,86,868. ROU Asset annual SLM depreciation = ₹40,90,800 / 5 = ₹8,18,160. After 2 years, ROU Asset = ₹40,90,800 − (2 × ₹8,18,160) = ₹24,54,480."
+        },
+        {
+          "question_no": "Q9",
+          "ind_as_tested": "Ind AS 116",
+          "question": "Upon the 40% reduction in leased warehouse space at the start of Year 3 (1 April 2026), what gain or loss should Bharat recognise in Profit or Loss on partial termination?",
+          "options": {
+            "A": "₹Nil; all modification adjustments go directly to the ROU Asset",
+            "B": "Gain of ₹12,955 in Profit or Loss",
+            "C": "Loss of ₹12,955 in Profit or Loss",
+            "D": "Gain of ₹69,049 in Profit or Loss"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 116, a modification that decreases the scope of a lease is accounted for in two steps: First, proportionately derecognise the ROU asset and Lease Liability for the 40% terminated scope and recognise the difference in P&L. Derecognised Lease Liability = 40% × ₹24,86,868 = ₹9,94,747; Derecognised ROU Asset = 40% × ₹24,54,480 = ₹9,81,792. Gain recognised in P&L = ₹9,94,747 − ₹9,81,792 = ₹12,955. Second, the remaining 60% Lease Liability (₹14,92,121) is remeasured at the revised IBR of 12% (₹6,50,000 × 2.4018 = ₹15,61,170), and the ₹69,049 increase is adjusted against the remaining ROU Asset."
+        },
+        {
+          "question_no": "Q10",
+          "ind_as_tested": "Ind AS 116",
+          "question": "In the Sale and Leaseback transaction (sold for ₹200 lakhs vs fair value ₹180 lakhs; carrying amount ₹100 lakhs; PV of lease payments ₹150 lakhs), what are the ROU Asset and Gain on Sale recognised by Bharat?",
+          "options": {
+            "A": "ROU Asset ₹83.33 lakhs; Gain ₹13.33 lakhs",
+            "B": "ROU Asset ₹72.22 lakhs; Gain ₹22.22 lakhs",
+            "C": "ROU Asset ₹130.00 lakhs; Gain ₹80.00 lakhs",
+            "D": "ROU Asset ₹75.00 lakhs; Gain ₹25.00 lakhs"
+          },
+          "correct_answer": "B",
+          "reason": "Since the sale price (₹200 lakhs) exceeds fair value (₹180 lakhs) by ₹20 lakhs, Ind AS 116 treats the ₹20 lakhs excess as additional financing provided by the buyer-lessor. Thus, the PV of lease payments attributable to the lease is ₹150L − ₹20L = ₹130 lakhs. ROU Asset is measured at the proportion of previous carrying amount retained: ₹100L × (130 / 180) = ₹72.22 lakhs. Total gain on fair value transfer = ₹180L − ₹100L = ₹80 lakhs. Gain recognised is restricted to the rights transferred to the buyer-lessor: ₹80L × [(180 − 130) / 180] = ₹80L × (50 / 180) = ₹22.22 lakhs."
+        },
+        {
+          "question_no": "Q11",
+          "ind_as_tested": "Ind AS 116",
+          "question": "When the CPI-linked equipment lease rentals reset at the start of Year 4 with no change in lease term or scope, which discount rate must Bharat use to remeasure the Lease Liability?",
+          "options": {
+            "A": "The revised Incremental Borrowing Rate on the reset date",
+            "B": "The original (unchanged) discount rate determined at lease commencement",
+            "C": "The risk-free Government Bond yield on the reset date",
+            "D": "No remeasurement is permitted; CPI increases are expensed directly in P&L"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 116, when lease payments change due to a change in an index or rate (such as CPI) rather than a floating interest rate, the lessee remeasures the lease liability using an unchanged (original) discount rate, adjusting the ROU asset correspondingly. A revised discount rate is only used if the change in lease payments results from a change in floating interest rates, a change in lease term, or a change in assessment of a purchase option."
+        },
+        {
+          "question_no": "Q12",
+          "ind_as_tested": "Ind AS 116",
+          "question": "In the sub-lease arrangement where Bharat acts as an intermediate lessor for 5.5 years out of a 6-year remaining head lease, how should Bharat classify the sub-lease?",
+          "options": {
+            "A": "By reference to the useful life of the underlying physical depot building (say 40 years), making it an Operating Lease",
+            "B": "By reference to the Right-of-Use (ROU) asset arising from the head lease, making it a Finance Lease",
+            "C": "Always as an Operating Lease unless legal title passes to the sub-lessee",
+            "D": "Off-balance-sheet netting of head lease and sub-lease rentals"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 116, an intermediate lessor classifies a sub-lease as a finance lease or operating lease by reference to the Right-of-Use (ROU) asset arising from the head lease—NOT by reference to the underlying physical asset. Since the 5.5-year sub-lease covers substantially all (91.7%) of the 6-year remaining term of the ROU asset, Bharat classifies it as a Finance Lease, derecognises the ROU asset, and recognises a Net Investment in the Sub-lease."
+        }
+      ]
+    },
+    {
+      "type": "case_study",
+      "case_study_id": "CS3",
+      "title": "Financial Instruments — FCCB Carve-Out, Compound Instruments, ECL, Modification & Hedge Accounting",
+      "ind_as_covered": [
+        "Ind AS 32",
+        "Ind AS 109"
+      ],
+      "case_scenario": "Meridian Infra Ltd. (Meridian), an Indian infrastructure company with INR as its functional currency, undertakes the following financing and treasury transactions during FY 2026-27:\n\n1. Foreign Currency Convertible Bonds (FCCBs): Meridian issues 5-year USD 10 million 4% FCCBs. Each USD 1,000 bond is convertible at the holder's option into a fixed number of 200 equity shares of Meridian at a fixed USD conversion price.\n\n2. INR Convertible Debentures: On 1 April 2026, Meridian issues 3-year 6% Optionally Convertible Debentures (OCDs) with a face value of ₹100 lakhs, redeemable at par if not converted into a fixed number of equity shares. The prevailing market interest rate for similar non-convertible debt is 10% p.a. [PVAF (10%, 3 years) = 2.4869; PVF (10%, 3rd year) = 0.7513]. Meridian incurs directly attributable issue/transaction costs of ₹2.00 lakhs.\n\n3. Corporate Bond Portfolio (FVOCI): Meridian holds AA-rated corporate bonds measured at Fair Value through Other Comprehensive Income (FVOCI) because its business model is 'hold to collect and sell' and the SPPI test is met. At year-end, due to sector stress, credit risk on one bond has increased significantly since initial recognition (Stage 2), though it is not yet credit-impaired.\n\n4. Bank Loan Restructuring: Meridian has an existing ₹500 lakh term loan carrying 10% fixed interest (also its original EIR) with 3 years remaining. On 31 March 2027, the bank agrees to reduce the coupon to 7% p.a. for the remaining 3 years (principal unchanged at ₹500 lakhs) in exchange for an upfront restructuring fee of ₹10 lakhs paid to the bank.\n\n5. Financial Guarantee & Cash Flow Hedge: Meridian issues a financial guarantee for a subsidiary's bank loan at no fee (fair value of guarantee at inception ₹12 lakhs). Separately, Meridian designates a forward contract as a Cash Flow Hedge of a highly probable forecast USD export sale; at year-end, the cumulative gain on the hedging instrument is ₹18 lakhs while the cumulative change in fair value of the hedged item is ₹15 lakhs.",
+      "sub_questions": [
+        {
+          "question_no": "Q13",
+          "ind_as_tested": "Ind AS 32",
+          "question": "How should Meridian classify the embedded equity conversion option in the USD-denominated FCCBs under Ind AS 32, and how does this differ from IAS 32?",
+          "options": {
+            "A": "As a Derivative Financial Liability measured at FVTPL under both Ind AS 32 and IAS 32",
+            "B": "As an Equity Instrument under Ind AS 32 (carve-out), whereas under IAS 32 it is classified as a Derivative Financial Liability",
+            "C": "As an Equity Instrument under both Ind AS 32 and IAS 32 because the number of shares is fixed",
+            "D": "As a Compound Financial Liability measured at Amortised Cost under Ind AS 32"
+          },
+          "correct_answer": "B",
+          "reason": "This is a landmark Ind AS 32 carve-out from IAS 32. Under IAS 32, a conversion option to exchange a fixed amount of foreign currency (USD) for a fixed number of own equity shares fails the 'fixed-for-fixed' criterion because the functional currency (INR) equivalent varies with FX rates, making it a derivative liability at FVTPL. Ind AS 32 specifically carves out an exception: an equity conversion option embedded in a convertible bond denominated in foreign currency to acquire a fixed number of the entity's own equity instruments for a fixed amount of ANY currency is classified as an Equity Instrument."
+        },
+        {
+          "question_no": "Q14",
+          "ind_as_tested": "Ind AS 32",
+          "question": "For the ₹100 lakh 6% INR Optionally Convertible Debentures (with ₹2.00 lakh transaction costs), what are the net initial carrying amounts of the Financial Liability and Equity components?",
+          "options": {
+            "A": "Financial Liability ₹90.05 lakhs; Equity ₹9.95 lakhs (₹2.00 lakhs expensed to P&L)",
+            "B": "Financial Liability ₹88.05 lakhs; Equity ₹9.95 lakhs",
+            "C": "Financial Liability ₹88.25 lakhs; Equity ₹9.75 lakhs",
+            "D": "Financial Liability ₹90.05 lakhs; Equity ₹7.95 lakhs"
+          },
+          "correct_answer": "C",
+          "reason": "Gross Liability = PV of coupons (₹6L × 2.4869 = ₹14.92L) + PV of principal (₹100L × 0.7513 = ₹75.13L) = ₹90.05 lakhs. Gross Equity (residual) = ₹100L − ₹90.05L = ₹9.95 lakhs. Under Ind AS 32, transaction costs of a compound financial instrument are allocated to the liability and equity components in proportion to the allocation of proceeds: Liability share = ₹2.00L × (90.05/100) = ₹1.80L → Net Liability = ₹88.25 lakhs; Equity share = ₹2.00L × (9.95/100) = ₹0.20L → Net Equity = ₹9.75 lakhs."
+        },
+        {
+          "question_no": "Q15",
+          "ind_as_tested": "Ind AS 109",
+          "question": "For the Stage 2 corporate bond classified at FVOCI, how should Meridian measure and present the Expected Credit Loss (ECL) allowance?",
+          "options": {
+            "A": "12-month ECL; debit P&L and reduce the carrying amount of the bond on the Balance Sheet",
+            "B": "Lifetime ECL; debit P&L and credit OCI (loss allowance does not reduce the carrying amount of the asset on the Balance Sheet)",
+            "C": "Lifetime ECL; debit OCI and reduce the carrying amount of the bond on the Balance Sheet",
+            "D": "No ECL is recognised for FVOCI debt instruments because fair value already reflects credit risk"
+          },
+          "correct_answer": "B",
+          "reason": "Because credit risk has increased significantly since initial recognition (Stage 2), Ind AS 109 requires recognising Lifetime ECL (not 12-month ECL). For debt instruments measured at FVOCI, the asset remains carried at fair value on the Balance Sheet; the impairment loss is recognised in Profit or Loss with the corresponding credit entry recognised in Other Comprehensive Income (accumulated in the FVOCI reserve), rather than reducing the carrying amount of the financial asset."
+        },
+        {
+          "question_no": "Q16",
+          "ind_as_tested": "Ind AS 109",
+          "question": "Applying the 10% quantitative test to the ₹500 lakh bank loan restructuring (coupon cut from 10% to 7%, ₹10 lakh upfront fee to bank), what is the percentage difference and resulting accounting treatment?",
+          "options": {
+            "A": "5.46% difference — non-substantial modification; recognise modification gain in P&L and adjust carrying amount for the ₹10 lakh fee",
+            "B": "10.54% difference — substantial modification; derecognise old loan and recognise new loan at fair value",
+            "C": "7.46% difference — substantial modification because interest rate dropped by 30%",
+            "D": "5.46% difference — derecognise old loan and expense ₹10 lakh fee immediately in P&L"
+          },
+          "correct_answer": "A",
+          "reason": "Under Ind AS 109, the 10% test compares the carrying amount of the existing liability (₹500L) with the PV of modified cash flows (including fees paid to the lender) discounted at the ORIGINAL EIR (10%): PV of 7% coupons (₹35L × 2.4869 = ₹87.04L) + PV of principal (₹500L × 0.7513 = ₹375.65L) + Fee (₹10L) = ₹472.69 lakhs. Percentage difference = (500 − 472.69) / 500 = 5.46%, which is below 10%. Hence, it is a non-substantial modification: the old loan is NOT derecognised, the modification gain (₹500L − ₹462.69L = ₹37.31L) is recognised in P&L, and the ₹10L fee adjusts the carrying amount to be amortised over the remaining term via a revised EIR."
+        },
+        {
+          "question_no": "Q17",
+          "ind_as_tested": "Ind AS 109",
+          "question": "How should Meridian account for the ₹12 lakh fair value of the financial guarantee issued at no fee on behalf of its subsidiary in Meridian's Separate Financial Statements at inception?",
+          "options": {
+            "A": "Debit Guarantee Expense (P&L) ₹12 lakhs; Credit Financial Guarantee Liability ₹12 lakhs",
+            "B": "Debit Investment in Subsidiary ₹12 lakhs; Credit Financial Guarantee Liability ₹12 lakhs",
+            "C": "Disclose only as a Contingent Liability under Ind AS 37",
+            "D": "Debit Other Comprehensive Income ₹12 lakhs; Credit Financial Guarantee Liability ₹12 lakhs"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 109, a financial guarantee contract is initially recognised at fair value (₹12 lakhs). When a parent provides a financial guarantee on behalf of its subsidiary without charging a market fee, the economic substance is a capital contribution to the subsidiary. Therefore, in the parent's Separate Financial Statements, Meridian debits Investment in Subsidiary ₹12 lakhs and credits Financial Guarantee Liability ₹12 lakhs."
+        },
+        {
+          "question_no": "Q18",
+          "ind_as_tested": "Ind AS 109",
+          "question": "In the Cash Flow Hedge of the forecast USD export sale (cumulative hedging instrument gain ₹18 lakhs vs cumulative hedged item change ₹15 lakhs), how should Meridian recognise the ₹18 lakh gain?",
+          "options": {
+            "A": "Entire ₹18 lakhs in Cash Flow Hedge Reserve (OCI)",
+            "B": "₹15 lakhs in Cash Flow Hedge Reserve (OCI) and ₹3 lakhs hedge ineffectiveness in Profit or Loss",
+            "C": "Entire ₹18 lakhs in Profit or Loss",
+            "D": "₹15 lakhs in Profit or Loss and ₹3 lakhs in OCI"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 109 ('lower of' test for cash flow hedges), the Cash Flow Hedge Reserve in OCI is adjusted to the lower of (in absolute amounts): (a) the cumulative gain/loss on the hedging instrument (₹18 lakhs) and (b) the cumulative change in fair value of the hedged item (₹15 lakhs). Thus, ₹15 lakhs (the effective portion) is recognised in OCI, and the excess ₹3 lakhs represents over-hedging (hedge ineffectiveness) which must be recognised immediately in Profit or Loss."
+        }
+      ]
+    },
+    {
+      "type": "case_study",
+      "case_study_id": "CS4",
+      "title": "Step Acquisition, Business Combination Deferred Tax, Common Control Carve-In, Bargain Purchase Carve-Out & Partial Disposal",
+      "ind_as_covered": [
+        "Ind AS 103",
+        "Ind AS 12",
+        "Ind AS 110"
+      ],
+      "case_scenario": "Zenith Holdings Ltd. (Zenith) executes three strategic M&A and group restructuring transactions during FY 2026-27:\n\n1. Step Acquisition of Nova Manufacturing Ltd. (Nova): Zenith previously held a 15% equity stake in Nova (original cost ₹30 lakhs), irrevocably designated at FVOCI under Ind AS 109. At 31 March 2026, its carrying value was ₹42 lakhs (cumulative OCI reserve ₹12 lakhs). On 1 July 2026, when the fair value of this 15% stake is ₹45 lakhs, Zenith acquires an additional 55% stake (reaching 70% control) for ₹165 lakhs cash plus contingent consideration (earn-out payable in cash) with an acquisition-date fair value of ₹15 lakhs. Zenith also incurs ₹5 lakhs in legal and due-diligence fees.\nOn 1 July 2026, Nova's identifiable net assets have a book value of ₹200 lakhs. Fair value adjustments identified are: (a) PPE fair value exceeds book value by ₹40 lakhs (tax base remains at book value; applicable tax rate is 25%); and (b) an unrecognised present obligation (contingent liability) of Nova with a reliably measurable fair value of ₹10 lakhs (non-deductible statutory penalty for tax purposes). The fair value of the 30% Non-Controlling Interest (NCI) on 1 July 2026 is ₹85 lakhs.\n\n2. Bargain Purchase of Distressed Co.: On 1 October 2026, Zenith acquires 100% of Distressed Co. in a forced liquidation sale for ₹90 lakhs. After a thorough reassessment of all identifiable assets and liabilities, the acquisition-date fair value of identifiable net assets is confirmed at ₹115 lakhs, with clear evidence of the underlying forced-sale reason.\n\n3. Common Control Acquisition of Orion Logistics Ltd.: On 1 January 2027, Zenith acquires 100% of Orion Logistics Ltd. from Zenith's own ultimate holding company (Apex Group) for ₹120 lakhs cash. Both Zenith and Orion were under Apex Group's common control before and after the transaction.\n\n4. Subsequent Partial Disposal of Nova: On 31 March 2027, Zenith sells a 10% stake in Nova (retaining 60% control) for ₹40 lakhs cash. On that date, the carrying amount of the 10% NCI share of Nova's net assets transferred is ₹28 lakhs.",
+      "sub_questions": [
+        {
+          "question_no": "Q19",
+          "ind_as_tested": "Ind AS 103",
+          "question": "In the step acquisition of Nova on 1 July 2026, how should Zenith account for the ₹3 lakh fair value gain on its previously held 15% FVOCI equity stake and the cumulative ₹15 lakh OCI reserve?",
+          "options": {
+            "A": "Recognise ₹3 lakhs in P&L and recycle the prior ₹12 lakhs OCI reserve to P&L (total ₹15 lakhs in P&L)",
+            "B": "Recognise ₹3 lakhs in OCI; the cumulative ₹15 lakhs OCI reserve is NEVER recycled to P&L (may be transferred within equity, e.g., to Retained Earnings)",
+            "C": "Adjust the ₹15 lakhs directly against Goodwill",
+            "D": "Carry the previously held 15% stake at its original cost of ₹30 lakhs"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 103, in a business combination achieved in stages, the acquirer remeasures its previously held equity interest at acquisition-date fair value and recognises the resulting gain or loss in Profit or Loss OR Other Comprehensive Income, as appropriate. Because Zenith had irrevocably designated the 15% equity investment at FVOCI under Ind AS 109, the ₹3 lakh remeasurement gain is recognised in OCI, and under Ind AS 109 equity FVOCI gains/losses are NEVER reclassified (recycled) to P&L upon derecognition—they may only be transferred within equity (e.g., to Retained Earnings)."
+        },
+        {
+          "question_no": "Q20",
+          "ind_as_tested": "Ind AS 103",
+          "question": "What is the Goodwill on acquisition of Nova on 1 July 2026 under (i) Proportionate Share of Net Assets (PSNA) method and (ii) Fair Value method for measuring NCI?",
+          "options": {
+            "A": "PSNA: ₹71 lakhs; Fair Value method: ₹90 lakhs",
+            "B": "PSNA: ₹76 lakhs; Fair Value method: ₹95 lakhs",
+            "C": "PSNA: ₹64 lakhs; Fair Value method: ₹80 lakhs",
+            "D": "PSNA: ₹78 lakhs; Fair Value method: ₹90 lakhs"
+          },
+          "correct_answer": "A",
+          "reason": "Identifiable Net Assets (INA) at FV: Book Value ₹200L + PPE uplift ₹40L − DTL on PPE uplift (25% × ₹40L = ₹10L under Ind AS 12) − Contingent Liability ₹10L (recognised under Ind AS 103 even if outflow is not probable, as it is a present obligation with reliably measurable FV) = ₹220 lakhs. Consideration transferred = ₹165L + ₹15L contingent consideration = ₹180L (₹5L legal/due-diligence costs are expensed to P&L). Previously held 15% FV = ₹45L. Under PSNA: NCI = 30% × ₹220L = ₹66L → Goodwill = 180 + 45 + 66 − 220 = ₹71 lakhs. Under FV method: NCI = ₹85L → Goodwill = 180 + 45 + 85 − 220 = ₹90 lakhs."
+        },
+        {
+          "question_no": "Q21",
+          "ind_as_tested": "Ind AS 103",
+          "question": "If, 6 months after acquisition (within the 1-year measurement period), Nova wins a major new contract that increases the fair value of the cash-settled contingent consideration earn-out from ₹15 lakhs to ₹22 lakhs, how should Zenith account for the ₹7 lakh increase?",
+          "options": {
+            "A": "Increase Goodwill by ₹7 lakhs retrospectively as a measurement period adjustment",
+            "B": "Recognise ₹7 lakhs as an expense in Profit or Loss because it arose from a post-acquisition event",
+            "C": "Recognise ₹7 lakhs in Other Comprehensive Income",
+            "D": "Adjust Retained Earnings directly without affecting Goodwill or P&L"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 103, measurement period adjustments to Goodwill are permitted ONLY for new information obtained about facts and circumstances that existed as of the acquisition date. Changes resulting from post-acquisition events (such as winning a new contract or meeting an earnings target after acquisition) are NOT measurement period adjustments. Since the contingent consideration is a financial liability (cash-settled), the ₹7 lakh fair value increase is recognised in Profit or Loss under Ind AS 109."
+        },
+        {
+          "question_no": "Q22",
+          "ind_as_tested": "Ind AS 103",
+          "question": "How should Zenith account for the ₹25 lakh bargain purchase gain (₹115L net assets − ₹90L consideration) on acquiring Distressed Co. under Ind AS 103, and how does this differ from IFRS 3?",
+          "options": {
+            "A": "Recognise ₹25 lakhs immediately in Profit or Loss under both Ind AS 103 and IFRS 3",
+            "B": "Recognise ₹25 lakhs in OCI and accumulate in equity as Capital Reserve under Ind AS 103 (carve-out), whereas IFRS 3 requires recognition in Profit or Loss",
+            "C": "Defer ₹25 lakhs and amortise to Profit or Loss over 5 years under Ind AS 103",
+            "D": "Offset ₹25 lakhs against Goodwill of Nova Manufacturing Ltd."
+          },
+          "correct_answer": "B",
+          "reason": "This is a major Ind AS 103 carve-out from IFRS 3. Under IFRS 3, a bargain purchase gain (after reassessment) is recognised immediately in Profit or Loss. Under Ind AS 103, recognising bargain purchase gains in P&L is prohibited: if there is clear evidence of the underlying reason for the bargain purchase (such as a forced sale), the gain is recognised in Other Comprehensive Income (OCI) and accumulated in equity as Capital Reserve; if no clear evidence exists, it is recognised directly in equity as Capital Reserve."
+        },
+        {
+          "question_no": "Q23",
+          "ind_as_tested": "Ind AS 103",
+          "question": "How must Zenith account for the Common Control acquisition of Orion Logistics Ltd. on 1 January 2027 under Ind AS 103?",
+          "options": {
+            "A": "Acquisition Method at fair value, recognising Goodwill or Capital Reserve",
+            "B": "Pooling of Interests Method at carrying values, with financial information of prior periods restated from the beginning of the preceding period (or when common control began)",
+            "C": "Pooling of Interests Method prospectively from 1 January 2027 without restating comparatives",
+            "D": "Scope excluded under Ind AS 103, allowing management to select any accounting policy under Ind AS 8"
+          },
+          "correct_answer": "B",
+          "reason": "This is a key Ind AS 103 carve-in compared to IFRS 3 (which scopes out common control business combinations). Ind AS 103 mandates the Pooling of Interests Method for common control transactions: assets and liabilities of the combining entities are reflected at their carrying amounts (no fair value step-up and no goodwill), the difference between consideration and share capital is transferred to Capital Reserve, and comparative financial statements must be restated as if the combination had occurred from the beginning of the preceding period (or the date common control was established, if later)."
+        },
+        {
+          "question_no": "Q24",
+          "ind_as_tested": "Ind AS 110",
+          "question": "In Zenith's Consolidated Financial Statements, how should the ₹12 lakh gain (₹40L proceeds − ₹28L NCI share transferred) on selling a 10% stake in Nova while retaining 60% control be recognised?",
+          "options": {
+            "A": "Recognise ₹12 lakhs as Gain on Disposal of Investment in Consolidated Profit or Loss",
+            "B": "Recognise ₹12 lakhs directly in Equity (attributable to owners of the parent) as an equity transaction",
+            "C": "Reduce Consolidated Goodwill by ₹12 lakhs",
+            "D": "Recognise ₹12 lakhs in Other Comprehensive Income"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 110, changes in a parent's ownership interest in a subsidiary that do NOT result in the parent losing control are accounted for as equity transactions (transactions with owners in their capacity as owners). No gain or loss is recognised in Profit or Loss, and Goodwill is not remeasured. The ₹12 lakh difference between the fair value of consideration received (₹40L) and the adjustment to NCI (₹28L) is recognised directly in Equity attributed to the owners of the parent."
+        }
+      ]
+    },
+    {
+      "type": "case_study",
+      "case_study_id": "CS5",
+      "title": "First-Time Adoption of Ind AS (Ind AS 101), Investment Property, Loan Covenant Breach & Associate Carve-Outs",
+      "ind_as_covered": [
+        "Ind AS 101",
+        "Ind AS 40",
+        "Ind AS 1",
+        "Ind AS 28"
+      ],
+      "case_scenario": "Surya Industries Ltd. (Surya), an Indian manufacturing company, is required to adopt Ind AS for the first time for the financial year ending 31 March 2027 (presenting one year of comparative financial statements for FY 2025-26). Surya's Board of Directors approves the FY 2025-26 comparative financial statements on 25 May 2026 and the FY 2026-27 first Ind AS financial statements on 28 May 2027. During transition and reporting, the following issues arise:\n\n1. Property, Plant & Equipment (PPE): Surya has legacy manufacturing plants acquired over the past 20 years. Reconstructing historical Ind AS 16 depreciated cost is onerous, and Surya's functional currency remains INR under Ind AS 21.\n\n2. Long-Term Foreign Currency Loan: Under Previous GAAP (AS 11), Surya had exercised the option to capitalise exchange differences arising on a long-term USD loan taken in FY 2023-24 for acquiring a depreciable machine, and also takes a brand-new long-term EUR loan on 1 August 2026 (during FY 2026-27) for another machine.\n\n3. Investment Property: Surya owns a commercial building leased out solely to earn rentals. Management wishes to measure it at Fair Value through Profit or Loss after transition to reflect rising real estate prices.\n\n4. Long-Term Loan Covenant Breach: On 31 March 2027, Surya breaches a Debt-to-EBITDA covenant on a ₹50 crore 5-year bank loan, making the loan contractually payable on demand. On 10 May 2027 (after the reporting date, but before the Board approves the financial statements on 28 May 2027), the bank formally grants an unconditional waiver agreeing not to demand payment for at least 12 months.\n\n5. Investment in Associate: Surya holds a 30% stake in Kaveri Alloys Ltd. (an associate). Kaveri follows a different inventory cost formula, and despite exhaustive efforts, Surya concludes it is genuinely impracticable to obtain the data required to align Kaveri's accounting policies with Surya's for equity method accounting.",
+      "sub_questions": [
+        {
+          "question_no": "Q25",
+          "ind_as_tested": "Ind AS 101",
+          "question": "What is Surya's 'Date of Transition to Ind AS' and how many Balance Sheets must Surya present in its first Ind AS financial statements for the year ended 31 March 2027?",
+          "options": {
+            "A": "Date of Transition: 1 April 2026; Two Balance Sheets (31 March 2027 and 31 March 2026)",
+            "B": "Date of Transition: 1 April 2025; Three Balance Sheets (31 March 2027, 31 March 2026, and 1 April 2025)",
+            "C": "Date of Transition: 31 March 2026; Three Balance Sheets (31 March 2027, 31 March 2026, and 31 March 2025)",
+            "D": "Date of Transition: 1 April 2025; Two Balance Sheets (31 March 2027 and 31 March 2026)"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 101, the Date of Transition to Ind AS is the beginning of the earliest period for which an entity presents full comparative information under Ind AS. For FY 2026-27 with one-year comparatives (FY 2025-26), the transition date is 1 April 2025. A first-time adopter must present at least three Balance Sheets: as at 31 March 2027, 31 March 2026, and the Opening Ind AS Balance Sheet as at 1 April 2025."
+        },
+        {
+          "question_no": "Q26",
+          "ind_as_tested": "Ind AS 101",
+          "question": "Which voluntary exemption unique to Ind AS 101 (carve-out from IFRS 1) can Surya elect for its legacy PPE on the transition date of 1 April 2025?",
+          "options": {
+            "A": "Continue with the Previous GAAP carrying value as Deemed Cost on the transition date (since there is no change in functional currency), applied to ALL items of PPE",
+            "B": "Continue with the Previous GAAP carrying value selectively for only some items of PPE while fair valuing others",
+            "C": "Fair value is mandatory; Previous GAAP carrying value is not permitted under Ind AS 101",
+            "D": "Write off all legacy PPE directly to Retained Earnings on transition"
+          },
+          "correct_answer": "A",
+          "reason": "Under a specific Ind AS 101 carve-out from IFRS 1, a first-time adopter may elect to continue with the carrying value of all of its PPE as recognised in the financial statements as at the date of transition to Ind AS, measured as per Previous GAAP, and use that as its Deemed Cost—provided there is no change in functional currency. Importantly, unlike the fair value deemed cost exemption (which can be elected item-by-item), the Previous GAAP carrying value exemption must be applied to ALL items of PPE."
+        },
+        {
+          "question_no": "Q27",
+          "ind_as_tested": "Ind AS 101",
+          "question": "Under the Ind AS 101 carve-out for long-term foreign currency monetary items, how can Surya account for exchange differences on (i) the existing FY 2023-24 USD loan and (ii) the new August 2026 EUR loan?",
+          "options": {
+            "A": "Capitalise exchange differences on BOTH loans under the Previous GAAP policy",
+            "B": "Continue Previous GAAP capitalisation policy ONLY for the existing FY 2023-24 USD loan; the new August 2026 EUR loan must follow Ind AS 21 (P&L)",
+            "C": "Both loans must immediately follow Ind AS 21 and reverse all prior capitalised exchange differences",
+            "D": "Recognise exchange differences on both loans in Other Comprehensive Income"
+          },
+          "correct_answer": "B",
+          "reason": "Ind AS 101 contains a carve-out permitting a first-time adopter to continue the Previous GAAP policy (AS 11) for accounting for exchange differences arising from translation of long-term foreign currency monetary items recognised in the financial statements for the period ending immediately before the beginning of the first Ind AS financial reporting period (i.e., up to 31 March 2026). Therefore, Surya can continue capitalising FX differences on the existing FY 2023-24 USD loan, but the new EUR loan taken on 1 August 2026 (after 31 March 2026) does NOT qualify and must be accounted for strictly under Ind AS 21 (exchange differences to P&L)."
+        },
+        {
+          "question_no": "Q28",
+          "ind_as_tested": "Ind AS 40",
+          "question": "Can Surya measure its leased-out commercial building (Investment Property) at Fair Value through Profit or Loss after transitioning to Ind AS?",
+          "options": {
+            "A": "Yes, Ind AS 40 offers an accounting policy choice between Cost Model and Fair Value Model",
+            "B": "No, Ind AS 40 (carve-out from IAS 40) mandates ONLY the Cost Model for subsequent measurement, though Fair Value must be disclosed in the notes",
+            "C": "Yes, provided the fair value is determined by an independent registered valuer every year",
+            "D": "No, Investment Property must be measured under the Revaluation Model with gains in OCI"
+          },
+          "correct_answer": "B",
+          "reason": "This is a major Ind AS 40 carve-out from IAS 40. While IAS 40 permits entities to choose between the Cost Model and the Fair Value Model, Ind AS 40 prohibits the Fair Value Model (due to perceived volatility and lack of mature real estate valuation markets in India) and mandates ONLY the Cost Model for subsequent measurement of Investment Property. However, entities are still required to disclose the fair value of investment property in the notes."
+        },
+        {
+          "question_no": "Q29",
+          "ind_as_tested": "Ind AS 1",
+          "question": "How should Surya classify the ₹50 crore bank loan (covenant breached on 31 March 2027, waiver received on 10 May 2027 before Board approval on 28 May 2027) in its Balance Sheet as at 31 March 2027 under Ind AS 1?",
+          "options": {
+            "A": "Current Liability under both Ind AS 1 and IAS 1",
+            "B": "Non-Current Liability under Ind AS 1 (carve-out), whereas IAS 1 requires classification as a Current Liability",
+            "C": "Non-Current Liability under both Ind AS 1 and IAS 1 because the waiver is an adjusting event",
+            "D": "Disclose as a Contingent Liability and derecognise the loan"
+          },
+          "correct_answer": "B",
+          "reason": "This is the famous Ind AS 1 carve-out from IAS 1. Under IAS 1, if an entity breaches a long-term loan covenant on or before the reporting date, the liability is classified as Current even if the lender agrees after the reporting date (and before approval of financial statements) not to demand payment. Ind AS 1 specifically carves out an exception: where there is a breach of a material provision of a long-term loan arrangement on or before the end of the reporting period, the liability is NOT classified as current if the lender agreed, after the reporting period and before the approval of the financial statements for issue, not to demand payment as a consequence of the breach."
+        },
+        {
+          "question_no": "Q30",
+          "ind_as_tested": "Ind AS 28",
+          "question": "Regarding Surya's 30% associate (Kaveri Alloys Ltd.) whose accounting policies cannot practicably be aligned with Surya's, what does Ind AS 28 permit?",
+          "options": {
+            "A": "Discontinue equity method accounting and measure Kaveri at FVTPL",
+            "B": "Ind AS 28 (carve-out from IAS 28) permits an exception where aligning the associate's accounting policies is impracticable, with appropriate disclosure",
+            "C": "Alignment is strictly mandatory without any impracticability exception under Ind AS 28",
+            "D": "Consolidate Kaveri line-by-line instead of using the equity method"
+          },
+          "correct_answer": "B",
+          "reason": "Under IAS 28, uniform accounting policies between investor and associate are strictly required with no impracticability exception. Ind AS 28 introduces a carve-out stating that adjustments to align an associate's accounting policies to those of the investor are required UNLESS it is impracticable to do so (recognising that an investor with significant influence, unlike a parent with control, may lack the power to obtain detailed policy-adjustment data from an associate)."
+        }
+      ]
+    },
+    {
+      "type": "case_study",
+      "case_study_id": "CS6",
+      "title": "Defined Benefit Plans (Ind AS 19), Share-Based Payment Repricing (Ind AS 102) & Diluted EPS (Ind AS 33)",
+      "ind_as_covered": [
+        "Ind AS 19",
+        "Ind AS 102",
+        "Ind AS 33"
+      ],
+      "case_scenario": "Vanguard Pharma Ltd. (Vanguard), a listed Indian pharmaceutical company, reports the following employee benefit and equity-compensation details for FY 2026-27:\n\n1. Funded Defined Benefit Gratuity Plan (Ind AS 19):\n   - Present Value of Defined Benefit Obligation (DBO) on 1 April 2026: ₹500 lakhs\n   - Fair Value of Plan Assets on 1 April 2026: ₹420 lakhs\n   - Current Service Cost for FY 2026-27: ₹60 lakhs\n   - Past Service Cost (plan amendment effective 1 April 2026 enhancing benefits; vests after 3 years of further service): ₹25 lakhs\n   - Benefits paid out of the fund during the year: ₹40 lakhs\n   - Employer contributions paid into the fund during the year: ₹50 lakhs\n   - Discount rate applicable on 1 April 2026: 8% p.a. (Assume all contributions and benefits occurred at year-end)\n   - Closing PV of DBO on 31 March 2027: ₹600 lakhs\n   - Closing Fair Value of Plan Assets on 31 March 2027: ₹475 lakhs\n\n2. Equity-Settled ESOP Repricing (Ind AS 102): On 1 April 2025, Vanguard granted 500 stock options each to 100 employees with a 3-year service vesting condition (grant-date fair value = ₹30 per option). On 31 March 2026 (end of Year 1), 90 employees were expected to vest. On 1 April 2026 (start of Year 2), following a market downturn, Vanguard reduced the exercise price of the options. Immediately before repricing, the fair value per option was ₹12; immediately after repricing, it increased to ₹20. On 31 March 2027 (end of Year 2), 85 employees are expected to complete the 3-year vesting period.\n\n3. Diluted EPS Consideration (Ind AS 33): Vanguard has a net loss from continuing operations during a separate period while holding in-the-money employee stock options.",
+      "sub_questions": [
+        {
+          "question_no": "Q31",
+          "ind_as_tested": "Ind AS 19",
+          "question": "What is the total Defined Benefit Expense to be recognised in Profit or Loss for FY 2026-27?",
+          "options": {
+            "A": "₹66.40 lakhs",
+            "B": "₹91.40 lakhs",
+            "C": "₹74.73 lakhs",
+            "D": "₹95.00 lakhs"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 19, P&L expense comprises: Current Service Cost (₹60.00L) + Past Service Cost (₹25.00L — recognised IMMEDIATELY in P&L in full regardless of whether the amended benefits are vested or unvested) + Net Interest Cost on Net Defined Benefit Liability. Opening Net DBL = ₹500L − ₹420L = ₹80L. Net Interest Cost = ₹80L × 8% = ₹6.40L. (Note: Even if PSC occurred at start of year, standard CA Final calculation on opening Net DBL yields ₹6.40L, giving Total P&L Expense = 60 + 25 + 6.40 = ₹91.40 lakhs.)"
+        },
+        {
+          "question_no": "Q32",
+          "ind_as_tested": "Ind AS 19",
+          "question": "What is the Net Remeasurement Gain or Loss to be recognised in Other Comprehensive Income (OCI) for FY 2026-27, and can it be reclassified to P&L in future periods?",
+          "options": {
+            "A": "Net Remeasurement Loss of ₹3.60 lakhs in OCI; NEVER reclassified to P&L",
+            "B": "Net Remeasurement Gain of ₹3.60 lakhs in OCI; reclassified to P&L on settlement",
+            "C": "Net Remeasurement Loss of ₹15.00 lakhs in OCI; NEVER reclassified to P&L",
+            "D": "Net Remeasurement Gain of ₹11.40 lakhs in OCI; reclassified to P&L over average remaining service life"
+          },
+          "correct_answer": "A",
+          "reason": "Expected Closing DBO = Opening (500) + Interest @8% (40) + CSC (60) + PSC (25) − Benefits Paid (40) = ₹585 lakhs. Actual Closing DBO = ₹600 lakhs → Actuarial Loss on DBO = ₹15.00 lakhs (Dr. OCI). Expected Closing Plan Assets = Opening (420) + Interest Income @8% (33.60) + Contributions (50) − Benefits Paid (40) = ₹463.60 lakhs. Actual Closing Plan Assets = ₹475 lakhs → Return on Plan Assets excluding interest = ₹11.40 lakhs gain (Cr. OCI). Net Remeasurement Loss in OCI = ₹15.00L − ₹11.40L = ₹3.60 lakhs. Under Ind AS 19, remeasurements recognised in OCI are NEVER reclassified (recycled) to P&L in subsequent periods."
+        },
+        {
+          "question_no": "Q33",
+          "ind_as_tested": "Ind AS 19",
+          "question": "How must Vanguard select the discount rate for its Indian Rupee-denominated gratuity obligation under Ind AS 19, and what is the carve-out compared to IAS 19?",
+          "options": {
+            "A": "Use high-quality corporate bond yields first, and government bonds only if no deep corporate bond market exists (identical to IAS 19)",
+            "B": "Mandatory reference to market yields on Government Bonds for Indian currency obligations (Ind AS 19 carve-out), whereas IAS 19 requires high-quality corporate bond yields where a deep market exists",
+            "C": "Use the entity's own Weighted Average Cost of Capital (WACC)",
+            "D": "Use the RBI Repo Rate at the reporting date"
+          },
+          "correct_answer": "B",
+          "reason": "Under IAS 19, the discount rate is determined by reference to market yields on high-quality corporate bonds, and government bonds are used only in currencies where there is no deep market in such corporate bonds. Ind AS 19 contains a specific carve-out for India: for post-employment benefit obligations denominated in Indian Rupees, entities MUST determine the discount rate solely by reference to market yields at the end of the reporting period on Government Bonds (for foreign currency subsidiaries, corporate bond yields may be used if a deep market exists in that currency)."
+        },
+        {
+          "question_no": "Q34",
+          "ind_as_tested": "Ind AS 19",
+          "question": "If Vanguard's plan had instead been in a Net Surplus (Fair Value of Plan Assets > PV of DBO), how is the Net Defined Benefit Asset measured on the Balance Sheet?",
+          "options": {
+            "A": "At the full surplus without any cap",
+            "B": "At the lower of the surplus in the defined benefit plan and the Asset Ceiling (PV of economic benefits available in the form of refunds or reductions in future contributions)",
+            "C": "At ₹Nil, as defined benefit surpluses can never be recognised as assets",
+            "D": "At the higher of the surplus and the Asset Ceiling"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 19, when an entity has a surplus in a defined benefit plan, it measures the Net Defined Benefit Asset at the LOWER of (a) the surplus in the defined benefit plan and (b) the Asset Ceiling (the present value of any economic benefits available in the form of refunds from the plan or reductions in future contributions to the plan). Any change in the effect of the asset ceiling (excluding interest) is recognised in OCI."
+        },
+        {
+          "question_no": "Q35",
+          "ind_as_tested": "Ind AS 102",
+          "question": "Following the ESOP repricing on 1 April 2026 (incremental fair value ₹8 per option), what employee benefit expense should Vanguard recognise in Profit or Loss for Year 2 (FY 2026-27)?",
+          "options": {
+            "A": "₹4,00,000",
+            "B": "₹5,70,000",
+            "C": "₹7,40,000",
+            "D": "₹10,20,000"
+          },
+          "correct_answer": "B",
+          "reason": "Year 1 expense = 90 employees × 500 options × ₹30 × (1/3) = ₹4,50,000. Under Ind AS 102, a beneficial modification (repricing) requires recognising the incremental fair value (₹20 − ₹12 = ₹8) over the REMAINING vesting period (2 years), in addition to continuing to recognise the original grant-date fair value (₹30) over the original 3-year vesting period. At end of Year 2 (85 employees expected to vest): Cumulative original grant expense = 85 × 500 × ₹30 × (2/3) = ₹8,50,000; Cumulative incremental expense = 85 × 500 × ₹8 × (1/2) = ₹1,70,000; Total cumulative = ₹10,20,000. Year 2 expense = ₹10,20,000 − ₹4,50,000 = ₹5,70,000."
+        },
+        {
+          "question_no": "Q36",
+          "ind_as_tested": "Ind AS 33",
+          "question": "When Vanguard incurs a net loss from continuing operations (even if it has a net profit from discontinued operations resulting in an overall net profit), how should in-the-money employee stock options be treated in computing Diluted EPS?",
+          "options": {
+            "A": "Include them because overall net profit is positive",
+            "B": "Exclude them as anti-dilutive because the control number is Profit or Loss from Continuing Operations",
+            "C": "Include only the bonus element of options exercisable within 12 months",
+            "D": "Include them for Continuing Operations EPS but exclude them for Discontinued Operations EPS"
+          },
+          "correct_answer": "B",
+          "reason": "Under Ind AS 33, Profit or Loss from Continuing Operations attributable to the parent entity is the 'control number' used to establish whether potential ordinary shares are dilutive or anti-dilutive. When there is a loss from continuing operations, issuing additional shares via options reduces the loss per share (anti-dilutive). Therefore, the options are excluded from Diluted EPS for continuing operations, discontinued operations, AND total operations—even if overall profit is positive."
+        }
+      ]
+    },
+    {
+      "type": "standalone",
+      "question_no": "Q37",
+      "ind_as_tested": "Ind AS 105",
+      "question": "A disposal group classified as Held for Sale under Ind AS 105 has a carrying amount of ₹150 lakhs (Goodwill ₹20 lakhs, PPE ₹80 lakhs, Inventory ₹30 lakhs, Trade Receivables ₹20 lakhs) and Fair Value less Costs to Sell (FVLCTS) of ₹110 lakhs. Immediately before classification, Inventory and Trade Receivables were already properly measured under Ind AS 2 and Ind AS 109. How should the ₹40 lakh impairment loss be allocated?",
+      "options": {
+        "A": "Pro-rata across all four assets in the ratio 20:80:30:20",
+        "B": "₹20 lakhs to Goodwill and ₹20 lakhs to PPE (Inventory and Trade Receivables remain unchanged)",
+        "C": "₹40 lakhs entirely to PPE so Goodwill is preserved",
+        "D": "₹20 lakhs to Goodwill, ₹15 lakhs to PPE, and ₹5 lakhs to Inventory"
+      },
+      "correct_answer": "B",
+      "reason": "Under Ind AS 105, immediately before initial classification as held for sale, individual assets are measured per their applicable Ind AS (here Inventory and Trade Receivables are already at their correct Ind AS 2 / Ind AS 109 carrying amounts and are scoped out of Ind AS 105's measurement rules). The disposal group impairment loss (₹150L − ₹110L = ₹40L) is allocated ONLY to the non-current assets within the measurement scope of Ind AS 105 in the order prescribed by Ind AS 36: first to reduce Goodwill to zero (₹20 lakhs), and the remaining ₹20 lakhs to PPE."
+    },
+    {
+      "type": "standalone",
+      "question_no": "Q38",
+      "ind_as_tested": "Ind AS 23",
+      "question": "An entity has two general borrowings throughout FY 2026-27: Loan A of ₹200 lakhs @ 9% p.a. and Loan B of ₹300 lakhs @ 11% p.a. It constructs a qualifying asset using general borrowings, incurring ₹100 lakhs on 1 April 2026 and ₹120 lakhs on 1 October 2026. Construction was actively suspended for 2 months (July and August 2026) due to an unexpected labour strike. What is the borrowing cost to be capitalised for FY 2026-27 under Ind AS 23?",
+      "options": {
+        "A": "₹16.32 lakhs",
+        "B": "₹14.62 lakhs",
+        "C": "₹14.33 lakhs",
+        "D": "₹16.00 lakhs"
+      },
+      "correct_answer": "B",
+      "reason": "Weighted average capitalisation rate = [(₹200L × 9%) + (₹300L × 11%)] / ₹500L = (18 + 33) / 500 = 10.20% p.a. Under Ind AS 23, capitalisation of borrowing costs must be suspended during extended periods in which active development is interrupted (a 2-month labour strike is NOT a necessary technical/administrative delay). Thus, the ₹100L spent on 1 April is eligible for 10 months (12 − 2 strike months), and the ₹120L spent on 1 October (after the strike ended) is eligible for 6 months. Weighted average accumulated expenditure = (₹100L × 10/12) + (₹120L × 6/12) = ₹83.333L + ₹60.00L = ₹143.333L. Capitalised borrowing cost = ₹143.333L × 10.20% = ₹14.62 lakhs."
+    },
+    {
+      "type": "standalone",
+      "question_no": "Q39",
+      "ind_as_tested": "Ind AS 113",
+      "question": "An agricultural entity sells timber (biological asset under Ind AS 41) in two active markets. Market X (Principal Market) has a quoted price of ₹100/unit, transport cost of ₹6/unit, and transaction cost (brokerage) of ₹5/unit. Market Y (Most Advantageous Market) has a quoted price of ₹104/unit, transport cost of ₹7/unit, and transaction cost of ₹4/unit. What are (i) the Fair Value under Ind AS 113 and (ii) the Carrying Amount (Fair Value less Costs to Sell) under Ind AS 41?",
+      "options": {
+        "A": "Fair Value ₹97/unit; Carrying Amount ₹93/unit",
+        "B": "Fair Value ₹94/unit; Carrying Amount ₹89/unit",
+        "C": "Fair Value ₹89/unit; Carrying Amount ₹89/unit",
+        "D": "Fair Value ₹100/unit; Carrying Amount ₹89/unit"
+      },
+      "correct_answer": "B",
+      "reason": "Under Ind AS 113, when a Principal Market exists (Market X), Fair Value MUST be measured using the price in the Principal Market—even if another market (Market Y) offers a more advantageous price. Fair Value adjusts for transport costs (location is a characteristic of the asset) but NOT for transaction costs: Fair Value = ₹100 − ₹6 = ₹94/unit. Under Ind AS 41, biological assets are measured at Fair Value less Costs to Sell (which deducts incremental transaction/brokerage costs of ₹5): Carrying Amount = ₹94 − ₹5 = ₹89/unit."
+    },
+    {
+      "type": "standalone",
+      "question_no": "Q40",
+      "ind_as_tested": "Ind AS 7",
+      "question": "For a non-financial manufacturing company preparing its Statement of Cash Flows under Ind AS 7, how must (i) Interest Paid, (ii) Dividend Received, and (iii) Unrealised foreign exchange gain on foreign currency bank balances (Cash & Cash Equivalents) be classified?",
+      "options": {
+        "A": "Interest Paid: Operating; Dividend Received: Operating; Unrealised FX gain: Operating cash inflow",
+        "B": "Interest Paid: Financing; Dividend Received: Investing; Unrealised FX gain: Presented separately from operating, investing, and financing activities to reconcile opening and closing Cash & Cash Equivalents",
+        "C": "Interest Paid: Operating or Financing (policy choice); Dividend Received: Operating or Investing (policy choice); Unrealised FX gain: Financing cash inflow",
+        "D": "Interest Paid: Financing; Dividend Received: Investing; Unrealised FX gain: Excluded entirely from the Statement of Cash Flows"
+      },
+      "correct_answer": "B",
+      "reason": "Note the key Ind AS 7 distinction vs IAS 7: unlike IAS 7 (which allows policy choices for interest/dividends), Ind AS 7 (aligning with AS 3) REMOVES the accounting policy choice for non-financial entities—Interest Paid MUST be classified as Financing Activities and Interest/Dividend Received MUST be classified as Investing Activities (for financial institutions, both are Operating). Further, under Ind AS 7, unrealised gains/losses from foreign currency exchange rate changes on Cash & Cash Equivalents are NOT cash flows, but their effect is reported separately from operating, investing, and financing activities to reconcile Cash & Cash Equivalents at the beginning and end of the period."
+    }
+  ]
+}
