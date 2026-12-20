@@ -55,6 +55,12 @@ export const DRIVE_CONFIG = {
   descriptiveUploadScriptUrl:
     (env.VITE_DESCRIPTIVE_UPLOAD_SCRIPT_URL as string | undefined) || '',
 
+  /**
+   * Optional backend API base URL (e.g., your published AI Studio Cloud Run URL)
+   * when hosting the frontend statically on GitHub Pages. Leave empty for same-origin.
+   */
+  apiBaseUrl: ((env.VITE_API_BASE_URL as string | undefined) || '').trim().replace(/\/+$/, ''),
+
   /** GitHub Pages repository reference */
   githubRepoName: 'cafinalrevisionpage',
 };

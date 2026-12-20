@@ -165,11 +165,30 @@ const EVALUATION_JSON_SCHEMA = {
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '14mb' }));
+  app.use(express.json({ limit: '16mb' }));
 
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    // Allow authenticated cross-origin API calls from GitHub Pages / Cloud Run / localhost
+    const origin = req.headers.origin;
+    if (
+      origin &&
+      (/^https:\/\/[a-z0-9-]+\.github\.io$/i.test(origin) ||
+        /^https:\/\/[a-z0-9-]+\.run\.app$/i.test(origin) ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin))
+    ) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+
+    if (req.method === 'OPTIONS' && req.path.startsWith('/api/')) {
+      res.status(204).end();
+      return;
+    }
     next();
   });
 
@@ -371,7 +390,8 @@ async function startServer() {
         }
       }
 
-      const rawJson = interaction?.output_text?.trim();
+      const rawOutput = interaction?.output_text?.trim() || '';
+      const rawJson = rawOutput.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
       if (!rawJson) {
         res.status(502).json({ error: 'Gemini returned an empty evaluation response. Please try again.' });
         return;
@@ -458,7 +478,28 @@ async function startServer() {
     }
   });
 
-  const isProduction = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_INDEX);
+  // Return clean JSON errors for oversized PDF payloads or malformed JSON bodies on /api/*
+  app.use((err: unknown, req: Request, res: Response, next: express.NextFunction) => {
+    if (!req.path.startsWith('/api/')) {
+      next(err);
+      return;
+    }
+    const status =
+      typeof (err as { status?: unknown })?.status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    if (status === 413) {
+      res.status(413).json({
+        error: 'The uploaded PDF or image payload is too large for analysis. Please keep PDFs under 7.5 MB.',
+      });
+      return;
+    }
+    res.status(status).json({
+      error: status === 400 ? 'Invalid request payload.' : 'Server error while processing API request.',
+    });
+  });
+
+  const isProduction = process.env.NODE_ENV !== 'development' && fs.existsSync(DIST_INDEX);
   if (isProduction) {
     app.use(express.static(DIST_DIR));
     app.get('*', (_req: Request, res: Response) => {

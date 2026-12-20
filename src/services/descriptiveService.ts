@@ -11,6 +11,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
+import { DRIVE_CONFIG } from '../config/driveConfig';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   DecryptedVaultPayload,
@@ -213,8 +214,9 @@ export async function analyzeDescriptiveAnswerWithGemini(params: {
   attachments?: PreparedAnswerAttachment[];
 }): Promise<{ evaluation: DescriptiveEvaluation; evaluatedAt: string; model: string }> {
   const idToken = await params.user.getIdToken();
+  const analyzeEndpoint = `${DRIVE_CONFIG.apiBaseUrl}/api/descriptive/analyze`;
 
-  const res = await fetch('/api/descriptive/analyze', {
+  const res = await fetch(analyzeEndpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -247,6 +249,16 @@ export async function analyzeDescriptiveAnswerWithGemini(params: {
   };
 
   if (!res.ok || !data.evaluation) {
+    if (res.status === 405) {
+      throw new Error(
+        'AI evaluation is unavailable on static-only hosting (HTTP 405, e.g. GitHub Pages) because it needs the live Node/Express server. Open the app from your published AI Studio URL, or set VITE_API_BASE_URL in GitHub Secrets to your published AI Studio URL.',
+      );
+    }
+    if (res.status === 413) {
+      throw new Error(
+        'This PDF or image set is too large for evaluation. Please keep PDFs under 7.5 MB.',
+      );
+    }
     throw new Error(
       data.error || `AI descriptive evaluation failed (HTTP ${res.status}). Please try again.`,
     );

@@ -44,6 +44,7 @@ jobs:
           VITE_DRIVE_FOLDER_DT: ${{ secrets.VITE_DRIVE_FOLDER_DT }}
           VITE_FEEDBACK_SCRIPT_URL: ${{ secrets.VITE_FEEDBACK_SCRIPT_URL }}
           VITE_DESCRIPTIVE_UPLOAD_SCRIPT_URL: ${{ secrets.VITE_DESCRIPTIVE_UPLOAD_SCRIPT_URL }}
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
         run: |
           npm run build
           touch dist/.nojekyll
