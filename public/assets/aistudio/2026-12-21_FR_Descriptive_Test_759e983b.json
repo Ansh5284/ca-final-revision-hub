@@ -1,0 +1,1520 @@
+{
+  "metadata": {
+    "date": "2026-12-21",
+    "subject": "CA Final - Financial Reporting (Paper 1)",
+    "test_title": "Weekly Integrated Descriptive Test #1 - Multi-Standard Application",
+    "total_marks": 70,
+    "time_allowed_minutes": 126,
+    "total_questions": 5,
+    "pattern_note": "Descriptive Only - Multi-Standard Integrated Questions (ICAI CA Final New Scheme Standard)",
+    "standards_and_chapters_tested": {
+      "Ind AS 103 (Business Combinations)": [
+        "Q1(a)"
+      ],
+      "Ind AS 110 (Consolidated Financial Statements)": [
+        "Q1(a)",
+        "Q1(b)"
+      ],
+      "Ind AS 12 (Income Taxes - Deferred Tax on Business Combination & URP)": [
+        "Q1(a)",
+        "Q1(b)"
+      ],
+      "Ind AS 32 & Ind AS 109 (Compound Financial Instruments & Issue Costs)": [
+        "Q2(a)"
+      ],
+      "Ind AS 116 (Leases - Lease Modification Decreasing Scope)": [
+        "Q2(b)"
+      ],
+      "Ind AS 115 (Revenue from Contracts with Customers - Allocation, Bill-and-Hold & Contract Costs)": [
+        "Q3(a)"
+      ],
+      "Ind AS 23 (Borrowing Costs - Specific, General & Temporary Suspension)": [
+        "Q3(b)"
+      ],
+      "Ind AS 20 (Government Grants - Asset-Related Grants)": [
+        "Q3(b)"
+      ],
+      "Ind AS 19 (Employee Benefits - Defined Benefit Plan)": [
+        "Q4(a)"
+      ],
+      "Ind AS 102 (Share-Based Payment - Repricing Modification)": [
+        "Q4(b)"
+      ],
+      "Ind AS 1 & Ind AS 10 (Loan Covenant Breach Waiver Carve-out)": [
+        "Q4(c)"
+      ],
+      "Ind AS 36 (Impairment of Assets - CGU & Asset Floor Limit)": [
+        "Q5(a)"
+      ],
+      "Ind AS 40 (Investment Property - Cost Model Carve-out)": [
+        "Q5(b)"
+      ],
+      "Ind AS 113 (Fair Value Measurement - Principal vs Most Advantageous Market)": [
+        "Q5(b)"
+      ],
+      "Conceptual Framework for Financial Reporting under Ind AS": [
+        "Q5(c)"
+      ]
+    },
+    "carve_outs_and_carve_ins_tested": [
+      "Ind AS 103 Carve-out: Bargain Purchase Gain recognized in OCI and accumulated in equity as Capital Reserve (where clear evidence of underlying reasons exists) rather than Profit or Loss as under IFRS 3.",
+      "Ind AS 19 Carve-out: Mandatory use of market yields on Government Bonds (not high-quality corporate bonds) as the discount rate for Defined Benefit Obligations in India.",
+      "Ind AS 1 Carve-out: Breach of a long-term loan covenant rectified by an unconditional lender waiver obtained after the reporting date but before approval of financial statements does NOT require reclassification to current liability.",
+      "Ind AS 40 Carve-out: Only the Cost Model is permitted for subsequent measurement of Investment Property (Fair Value Model under IAS 40 is prohibited, though fair value disclosure under Ind AS 113 is mandatory)."
+    ]
+  },
+  "questions": [
+    {
+      "question_no": "Q1",
+      "title": "Business Combination, Acquisition-Date Deferred Tax, Bargain Purchase & Post-Acquisition Consolidation",
+      "total_marks": 14,
+      "standards_and_chapters": [
+        "Ind AS 103",
+        "Ind AS 110",
+        "Ind AS 12"
+      ],
+      "common_scenario": "On 1st April 2025, Vindhya Infra Ltd. acquired 80% of the equity share capital of Kaveri Materials Ltd. in a distressed sale initiated by Kaveri's outgoing promoters due to liquidity pressures. There is clear, documented evidence supporting the distressed-sale pricing. The applicable corporate income tax rate for both companies is 25%.",
+      "sub_parts": [
+        {
+          "sub_part_id": "a",
+          "question_ref": "Q1(a)",
+          "marks": 10,
+          "standards_tested": [
+            "Ind AS 103",
+            "Ind AS 110",
+            "Ind AS 12"
+          ],
+          "question_text": "On 1st April 2025, Vindhya Infra Ltd. agreed to discharge the purchase consideration for acquiring 80% of Kaveri Materials Ltd. as follows:\n(i) Immediate cash payment of ₹400.00 lakhs.\n(ii) Deferred cash payment of ₹100.00 lakhs payable on 31st March 2027. Vindhya Infra Ltd.'s incremental borrowing rate is 10% p.a. (Present Value Factor @ 10% for 2 years = 0.8264).\n(iii) Issue of 5 lakh equity shares of face value ₹10 each of Vindhya Infra Ltd. The quoted market price on 1st April 2025 was ₹32 per share.\n(iv) Legal, due diligence, and advisory fees directly attributable to the acquisition amounted to ₹12.00 lakhs, paid in cash.\n\nAs on 1st April 2025, the equity of Kaveri Materials Ltd. comprised Equity Share Capital of ₹500.00 lakhs and Retained Earnings of ₹220.00 lakhs (Book Value of Net Identifiable Assets = ₹720.00 lakhs). A fair valuation exercise on the acquisition date revealed the following differences (tax bases remained equal to book values):\n- Property, Plant and Equipment (PPE) with a carrying amount of ₹300.00 lakhs had a fair value of ₹420.00 lakhs (remaining useful life: 5 years, straight-line method).\n- An internally generated brand ('KaveriCrete') not recorded in Kaveri's books had a fair value of ₹80.00 lakhs (estimated useful life: 8 years, straight-line method).\n- A pending customer lawsuit (present obligation arising from past events) was disclosed as a contingent liability by Kaveri; its fair value on 1st April 2025 was reliably measured at ₹40.00 lakhs (tax deductible only on actual settlement).\n\nVindhya Infra Ltd. elects to measure Non-Controlling Interest (NCI) at its proportionate share of the acquiree's identifiable net assets.\n\nRequired:\n1. Compute the Purchase Consideration, Fair Value of Net Identifiable Assets (after deferred tax), NCI, and Goodwill / Gain on Bargain Purchase as on 1st April 2025.\n2. Pass the acquisition-date consolidation journal entries (including transaction costs) with proper narrations. Working notes must form part of your answer.",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 103 (Business Combinations): Acquisition method requires measuring purchase consideration at acquisition-date fair value (including present value of deferred consideration). Acquisition-related transaction costs are expensed to Statement of Profit and Loss and excluded from purchase consideration.",
+              "Ind AS 103: Identifiable assets (including unrecorded separable intangible assets such as brands) and liabilities (including contingent liabilities that are present obligations with reliably measurable fair value, overriding Ind AS 37's probability criterion) are recognized at acquisition-date fair value.",
+              "Ind AS 12 (Income Taxes): Deferred tax liabilities/assets arise on temporary differences created by fair value adjustments in a business combination and directly impact Goodwill or Bargain Purchase Gain.",
+              "Ind AS 103 (Carve-out from IFRS 3): Where clear evidence of underlying reasons for a bargain purchase exists, the bargain purchase gain is recognized in Other Comprehensive Income (OCI) on the acquisition date and accumulated in equity as Capital Reserve (never in Profit or Loss)."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "Computation of Purchase Consideration (as on 1st April 2025)",
+                "calculation_and_table": "Particulars | Amount (₹ in lakhs)\nImmediate Cash Payment | 400.00\nDeferred Cash Consideration (₹100.00 lakhs × 0.8264) | 82.64\nEquity Shares Issued (5 lakh shares × ₹32) [Face Value ₹50.00 + Securities Premium ₹110.00] | 160.00\nAcquisition-related Transaction Costs (Expensed to P&L; excluded from PC) | Nil\nTotal Purchase Consideration | 642.64"
+              },
+              {
+                "wn_no": "W.N. 2",
+                "title": "Fair Value of Net Identifiable Assets & Deferred Tax (as on 1st April 2025)",
+                "calculation_and_table": "Particulars | Amount (₹ in lakhs)\nBook Value of Net Identifiable Assets (Equity Share Capital ₹500 + Retained Earnings ₹220) | 720.00\nAdd: Fair value uplift on PPE (₹420.00 - ₹300.00) | 120.00\nAdd: Recognition of unrecorded Brand (Intangible Asset) | 80.00\nLess: Recognition of Contingent Liability at Fair Value | (40.00)\nNet Identifiable Assets before Deferred Tax | 880.00\nLess: Deferred Tax Liability on PPE uplift (25% × ₹120.00) | (30.00)\nLess: Deferred Tax Liability on Brand (25% × ₹80.00) | (20.00)\nAdd: Deferred Tax Asset on Contingent Liability (25% × ₹40.00) | 10.00\nNet Deferred Tax Liability = ₹40.00 lakhs | \nFair Value of Net Identifiable Assets (after Deferred Tax) | 840.00"
+              },
+              {
+                "wn_no": "W.N. 3",
+                "title": "Computation of NCI and Gain on Bargain Purchase",
+                "calculation_and_table": "Particulars | Amount (₹ in lakhs)\nPurchase Consideration (W.N. 1) | 642.64\nAdd: Non-Controlling Interest (20% of ₹840.00 lakhs under PSNA method) | 168.00\nTotal | 810.64\nLess: Fair Value of Net Identifiable Assets (W.N. 2) | (840.00)\nGain on Bargain Purchase (Capital Reserve via OCI) | 29.36"
+              }
+            ],
+            "main_solution": "1. Summary of Acquisition-Date Computations (₹ in lakhs):\n- Purchase Consideration: ₹642.64 lakhs (W.N. 1)\n- Fair Value of Net Identifiable Assets (net of ₹40.00 lakhs Net DTL): ₹840.00 lakhs (W.N. 2)\n- Non-Controlling Interest (20% PSNA): ₹168.00 lakhs (W.N. 3)\n- Gain on Bargain Purchase: ₹29.36 lakhs (W.N. 3) — recognized in OCI and accumulated in equity as Capital Reserve since clear evidence of distressed sale exists.\n\n2. Consolidation Journal Entries as on 1st April 2025 (₹ in lakhs):\n\nEntry 1 (Acquisition-related transaction costs):\nAcquisition-related Expenses (Statement of P&L) Dr. 12.00\n    To Cash / Bank A/c 12.00\n(Being legal, due diligence, and advisory fees expensed to P&L as per Ind AS 103)\n\nEntry 2 (Recognition of identifiable net assets, purchase consideration, NCI, and bargain purchase gain):\nIdentifiable Net Assets (Book Value) Dr. 720.00\nProperty, Plant and Equipment (FV uplift) Dr. 120.00\nIntangible Asset - Brand ('KaveriCrete') Dr. 80.00\nDeferred Tax Asset (on Contingent Liability) Dr. 10.00\n    To Contingent Liability (Fair Value) 40.00\n    To Deferred Tax Liability (₹30.00 + ₹20.00) 50.00\n    To Cash / Bank A/c 400.00\n    To Deferred Consideration Payable (Financial Liability) 82.64\n    To Equity Share Capital (5 lakh × ₹10) 50.00\n    To Securities Premium (5 lakh × ₹22) 110.00\n    To Non-Controlling Interest (20% PSNA) 168.00\n    To Other Comprehensive Income - Capital Reserve (Bargain Purchase Gain) 29.36\n(Being acquisition of 80% stake in Kaveri Materials Ltd. accounted for under Ind AS 103 with deferred tax adjustments and bargain purchase gain routed through OCI to Capital Reserve)",
+            "assumptions_and_alternatives": [
+              "Deferred tax assets and liabilities relating to the same taxable entity and taxation authority may be presented on a net basis (Net DTL of ₹40.00 lakhs) in the journal entry and Consolidated Balance Sheet.",
+              "Note on Ind AS 103 Carve-out: Had clear evidence of the underlying reasons for the bargain purchase not existed, the gain of ₹29.36 lakhs would have been recognized directly in equity as Capital Reserve without routing through OCI."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Ind AS 103 & Ind AS 12 principles (transaction costs, unrecorded brand, contingent liability, deferred tax, bargain purchase carve-out)",
+              "marks": 2.0
+            },
+            {
+              "step_no": 2,
+              "component": "W.N. 1: Purchase Consideration (₹642.64 lakhs) with Nil treatment of ₹12 lakhs transaction cost",
+              "marks": 1.5
+            },
+            {
+              "step_no": 3,
+              "component": "W.N. 2: Fair Value of Net Identifiable Assets (₹840.00 lakhs) including Net DTL of ₹40.00 lakhs",
+              "marks": 2.5
+            },
+            {
+              "step_no": 4,
+              "component": "W.N. 3: NCI (₹168.00 lakhs) and Bargain Purchase Gain (₹29.36 lakhs)",
+              "marks": 1.5
+            },
+            {
+              "step_no": 5,
+              "component": "Consolidation Journal Entries with Dr./Cr. accuracy, Equity/Premium split, and narrations",
+              "marks": 2.5
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 2.0,
+              "working_notes_and_schedules_marks": 4.0,
+              "journal_entries_and_presentation_marks": 2.5,
+              "conclusion_and_alternatives_marks": 1.5
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Discount deferred consideration at 10% PVF (0.8264)",
+                "expected_value_or_treatment": "₹82.64 lakhs; Total PC = ₹642.64 lakhs",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 0.5 if ₹100 lakhs taken undiscounted; deduct 0.5 if ₹12 lakhs transaction cost is added to PC."
+              },
+              {
+                "step": "Recognize unrecorded brand (+₹80) and contingent liability (-₹40) with PPE uplift (+₹120)",
+                "expected_value_or_treatment": "Pre-tax FV Net Assets = ₹880.00 lakhs",
+                "max_marks": 1.5,
+                "partial_credit_rule": "0.5 each for PPE uplift, Brand recognition, and Contingent Liability recognition."
+              },
+              {
+                "step": "Compute Deferred Tax on all three FV adjustments @ 25%",
+                "expected_value_or_treatment": "DTL ₹30 (PPE) + DTL ₹20 (Brand) - DTA ₹10 (Contingent Liability) = Net DTL ₹40.00 lakhs; FV Net Assets = ₹840.00 lakhs",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 0.5 if DTA on contingent liability is omitted."
+              },
+              {
+                "step": "Compute NCI (20% of ₹840) and Bargain Purchase Gain",
+                "expected_value_or_treatment": "NCI = ₹168.00 lakhs; Bargain Purchase Gain = ₹29.36 lakhs",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Award consequential credit if formula (PC + NCI - FVNA) is applied correctly to student's derived FVNA."
+              },
+              {
+                "step": "Apply Ind AS 103 Carve-out for Bargain Purchase Gain",
+                "expected_value_or_treatment": "Recognize ₹29.36 lakhs in OCI and accumulate in Equity as Capital Reserve (NOT Profit or Loss)",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Zero marks on this criterion if credited to Statement of Profit and Loss (IFRS 3 error)."
+              },
+              {
+                "step": "Pass complete Journal Entries with Equity/Securities Premium split and narrations",
+                "expected_value_or_treatment": "Separate entry for ₹12 lakhs P&L expense; balanced consolidation entry with ₹50 Equity + ₹110 Securities Premium and narrations",
+                "max_marks": 2.5,
+                "partial_credit_rule": "Deduct 0.5 for missing narrations or missing Equity/Securities Premium split."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 103 (Acquisition Method, Deferred Consideration, Acquisition-related Costs)",
+              "Ind AS 103 (Exception to Ind AS 37 for Contingent Liabilities)",
+              "Ind AS 103 (Carve-out: Bargain Purchase Gain to OCI / Capital Reserve)",
+              "Ind AS 12 (Deferred Tax on Business Combination Fair Value Adjustments)"
+            ],
+            "mandatory_keywords": [
+              "Purchase Consideration",
+              "Present Value",
+              "Expensed to Profit or Loss",
+              "Identifiable Intangible Asset",
+              "Contingent Liability",
+              "Deferred Tax Liability",
+              "Deferred Tax Asset",
+              "Proportionate Share of Net Identifiable Assets",
+              "Bargain Purchase Gain",
+              "Other Comprehensive Income",
+              "Capital Reserve"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "Legal and advisory fees of ₹12.00 lakhs",
+                "correct_treatment": "Shown as Nil in Purchase Consideration and expensed to P&L",
+                "penalty_if_missed": "Deduct 1.0 mark"
+              },
+              {
+                "trap_description": "Unrecorded self-generated brand of ₹80.00 lakhs",
+                "correct_treatment": "Must be recognized at fair value on acquisition despite being unrecorded in acquiree's books",
+                "penalty_if_missed": "Deduct 1.0 mark"
+              },
+              {
+                "trap_description": "Contingent liability of ₹40.00 lakhs",
+                "correct_treatment": "Must be recognized at fair value under Ind AS 103 exception even if outflow is not probable, with corresponding DTA of ₹10.00 lakhs",
+                "penalty_if_missed": "Deduct 1.0 mark"
+              },
+              {
+                "trap_description": "Bargain Purchase Gain treatment",
+                "correct_treatment": "Routed via OCI to Capital Reserve (Ind AS 103 carve-out), NOT P&L",
+                "penalty_if_missed": "Deduct 1.5 marks"
+              }
+            ],
+            "presentation_criteria": [
+              "Numbered Working Notes (W.N. 1, W.N. 2, W.N. 3) cross-referenced from main solution",
+              "Nil line item explicitly shown for ₹12.00 lakhs transaction cost in W.N. 1",
+              "Balanced Journal Entries with Dr./Cr. formatting and 'Being...' narrations"
+            ],
+            "common_student_errors": [
+              "Adding ₹12 lakhs transaction costs to Purchase Consideration",
+              "Crediting Bargain Purchase Gain to Profit or Loss instead of OCI/Capital Reserve",
+              "Forgetting DTA of ₹10 lakhs on the recognized contingent liability",
+              "Not splitting ₹160 lakhs share issue into Equity Share Capital (₹50 lakhs) and Securities Premium (₹110 lakhs)"
+            ]
+          }
+        },
+        {
+          "sub_part_id": "b",
+          "question_ref": "Q1(b)",
+          "marks": 4,
+          "standards_tested": [
+            "Ind AS 110",
+            "Ind AS 12"
+          ],
+          "question_text": "Continuing from Q1(a), during the financial year ended 31st March 2026:\n(i) Kaveri Materials Ltd. reported a Profit After Tax (PAT) of ₹150.00 lakhs (before any consolidation fair value adjustments).\n(ii) During FY 2025-26, Kaveri Materials Ltd. sold raw materials costing ₹60.00 lakhs to Vindhya Infra Ltd. for ₹80.00 lakhs. 40% of these goods remained unsold in Vindhya Infra Ltd.'s closing inventory as on 31st March 2026.\n(iii) Trade receivables of Kaveri Materials Ltd. included ₹15.00 lakhs due from Vindhya Infra Ltd. as on 31st March 2026.\n\nRequired:\nCompute the adjusted post-acquisition profit of Kaveri Materials Ltd. for FY 2025-26, allocate it between Vindhya Infra Ltd. (Parent) and NCI, determine closing NCI as on 31st March 2026, and pass the consolidation adjustment entries for unrealized profit (with deferred tax) and inter-company balances.",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 110 (Consolidated Financial Statements): Intragroup balances and unrealized profits from intragroup transactions must be eliminated in full. For upstream sales (subsidiary to parent), unrealized profit elimination reduces the subsidiary's post-acquisition profit and is shared between Parent and NCI in their ownership ratio (80:20).",
+              "Ind AS 12 (Income Taxes): Elimination of unrealized profit reduces the consolidated carrying amount of inventory below its tax base (buyer's cost), creating a deductible temporary difference and a Deferred Tax Asset at the buyer's tax rate (25%).",
+              "Ind AS 103 & Ind AS 110: Post-acquisition depreciation/amortization on acquisition-date fair value uplifts (and corresponding DTL reversals) must be adjusted against the subsidiary's post-acquisition profit."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "Adjusted Post-Acquisition Profit of Kaveri Materials Ltd. (FY 2025-26)",
+                "calculation_and_table": "Particulars | Amount (₹ in lakhs)\nReported PAT of Kaveri Materials Ltd. for FY 2025-26 | 150.00\nLess: Additional Depreciation on PPE FV uplift (₹120.00 / 5 years) | (24.00)\nAdd: Reversal of DTL on PPE additional depreciation (25% × ₹24.00) | 6.00\nLess: Amortization of Brand (₹80.00 / 8 years) | (10.00)\nAdd: Reversal of DTL on Brand amortization (25% × ₹10.00) | 2.50\nLess: Unrealized Profit (URP) on upstream inventory [(₹80 - ₹60) × 40%] | (8.00)\nAdd: Deferred Tax Asset on URP (25% × ₹8.00) | 2.00\nAdjusted Post-Acquisition Profit | 118.50"
+              },
+              {
+                "wn_no": "W.N. 2",
+                "title": "Allocation of Post-Acquisition Profit & Closing NCI (31st March 2026)",
+                "calculation_and_table": "Particulars | Amount (₹ in lakhs)\nParent's Share (80% × ₹118.50 lakhs) | 94.80\nNCI's Share (20% × ₹118.50 lakhs) | 23.70\nOpening NCI as on 1st April 2025 (from Q1(a)) | 168.00\nAdd: NCI's Share of Post-Acquisition Profit | 23.70\nClosing NCI as on 31st March 2026 | 191.70"
+              }
+            ],
+            "main_solution": "1. Profit Allocation & Closing NCI:\n- Adjusted Post-Acquisition Profit of Kaveri Materials Ltd.: ₹118.50 lakhs (W.N. 1)\n- Attributable to Owners of Parent (80%): ₹94.80 lakhs\n- Attributable to NCI (20%): ₹23.70 lakhs\n- Closing NCI as on 31st March 2026: ₹191.70 lakhs (W.N. 2)\n\n2. Consolidation Adjustment Entries as on 31st March 2026 (₹ in lakhs):\n\nEntry 1 (Elimination of Unrealized Profit on Upstream Inventory):\nConsolidated Profit & Loss (Cost of Goods Sold) Dr. 8.00\n    To Inventories 8.00\n(Being elimination of unrealized profit of 40% on upstream sale of goods from Kaveri to Vindhya)\n\nEntry 2 (Deferred Tax Asset on Unrealized Profit):\nDeferred Tax Asset Dr. 2.00\n    To Deferred Tax Expense (Consolidated P&L) 2.00\n(Being DTA recognized @ 25% on deductible temporary difference arising from inventory URP elimination)\n\nEntry 3 (Elimination of Inter-company Balances):\nTrade Payables (Vindhya Infra Ltd.) Dr. 15.00\n    To Trade Receivables (Kaveri Materials Ltd.) 15.00\n(Being elimination of mutual intragroup trade balances)",
+            "assumptions_and_alternatives": [
+              "It is assumed that the contingent liability of ₹40.00 lakhs remained unsettled and unchanged in fair value as on 31st March 2026, and no dividends were declared during the year."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Additional depreciation on PPE (-₹18 net) & Brand amortization (-₹7.5 net)",
+              "marks": 1.0
+            },
+            {
+              "step_no": 2,
+              "component": "Upstream URP (-₹8) & DTA (+₹2) deducted from subsidiary profit (impacting NCI)",
+              "marks": 1.0
+            },
+            {
+              "step_no": 3,
+              "component": "Adjusted Post-Acq Profit (₹118.50), Parent/NCI split (₹94.80 / ₹23.70), Closing NCI (₹191.70)",
+              "marks": 1.0
+            },
+            {
+              "step_no": 4,
+              "component": "Consolidation Journal Entries for URP, DTA, and ₹15 lakhs inter-company elimination",
+              "marks": 1.0
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 0.8,
+              "working_notes_and_schedules_marks": 1.6,
+              "journal_entries_and_presentation_marks": 1.0,
+              "conclusion_and_alternatives_marks": 0.6
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Compute net post-tax additional depreciation & brand amortization",
+                "expected_value_or_treatment": "PPE dep ₹24 less DTL reversal ₹6 = ₹18; Brand amort ₹10 less DTL reversal ₹2.5 = ₹7.5",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Deduct 0.5 if DTL reversals are ignored."
+              },
+              {
+                "step": "Compute upstream URP and DTA and deduct from subsidiary profit",
+                "expected_value_or_treatment": "URP = ₹8.00 lakhs, DTA = ₹2.00 lakhs, Net = -₹6.00 lakhs allocated 80:20 between Parent and NCI",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Deduct 0.5 if treated as downstream (100% Parent) instead of upstream (80:20)."
+              },
+              {
+                "step": "Arrive at Adjusted Profit and Closing NCI",
+                "expected_value_or_treatment": "Adjusted Profit = ₹118.50; Parent = ₹94.80; NCI = ₹23.70; Closing NCI = ₹191.70 lakhs",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Award consequential credit if arithmetic matches student's workings."
+              },
+              {
+                "step": "Pass URP, DTA, and inter-company balance elimination entries",
+                "expected_value_or_treatment": "3 balanced entries (₹8, ₹2, ₹15) with narrations",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Deduct 0.5 if ₹15 lakhs inter-company elimination is omitted."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 110 (Elimination of Intragroup Balances and Upstream Unrealized Profits)",
+              "Ind AS 12 (Deferred Tax Asset on Unrealized Profit Elimination & DTL Reversal)"
+            ],
+            "mandatory_keywords": [
+              "Upstream Sale",
+              "Unrealized Profit",
+              "Deferred Tax Asset",
+              "DTL Reversal",
+              "Non-Controlling Interest",
+              "Intragroup Elimination"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "Upstream vs Downstream URP allocation",
+                "correct_treatment": "Since Kaveri (subsidiary) sold to Vindhya (parent), URP reduces Kaveri's profit and impacts NCI (20%)",
+                "penalty_if_missed": "Deduct 0.5 mark"
+              },
+              {
+                "trap_description": "Inter-company balance of ₹15.00 lakhs",
+                "correct_treatment": "Eliminated in full against Trade Payables/Receivables with zero P&L impact",
+                "penalty_if_missed": "Deduct 0.5 mark"
+              }
+            ],
+            "presentation_criteria": [
+              "Clear tabular Working Note for adjusted post-acquisition profit",
+              "Journal entries with narrations"
+            ],
+            "common_student_errors": [
+              "Forgetting DTL reversals on additional depreciation and brand amortization",
+              "Charging 100% of upstream URP to Parent instead of sharing with NCI",
+              "Omitting DTA of ₹2.00 lakhs on URP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question_no": "Q2",
+      "title": "Compound Financial Instrument with Issue Costs & Lease Modification Decreasing Scope",
+      "total_marks": 14,
+      "standards_and_chapters": [
+        "Ind AS 32",
+        "Ind AS 109",
+        "Ind AS 116"
+      ],
+      "common_scenario": "Surya Renewables Ltd., a listed solar equipment manufacturer, entered into two major financing and leasing transactions during FY 2024-25 and FY 2025-26. Ignore income tax implications for both sub-parts.",
+      "sub_parts": [
+        {
+          "sub_part_id": "a",
+          "question_ref": "Q2(a)",
+          "marks": 8,
+          "standards_tested": [
+            "Ind AS 32",
+            "Ind AS 109"
+          ],
+          "question_text": "On 1st April 2024, Surya Renewables Ltd. issued 10,000, 8% Optionally Convertible Debentures (OCDs) of ₹1,000 each at par (Total Issue Proceeds = ₹1,00,00,000), redeemable at par on 31st March 2027. Interest is payable annually on 31st March. At maturity, the debenture holders have the option to convert each debenture into a fixed number of 20 equity shares of ₹10 each of Surya Renewables Ltd.\n\nThe prevailing market interest rate for similar non-convertible debentures without the conversion option was 12% p.a. The company incurred directly attributable issue costs of ₹2,00,000.\n\nRelevant factors:\n- Present Value Factors @ 12%: Year 1 = 0.8929; Year 2 = 0.7972; Year 3 = 0.7118 (Cumulative PVAF for 3 years = 2.4019).\n- Effective Interest Rate (EIR) on the net liability component after allocating issue costs = 12.82% p.a.\n\nRequired:\n1. Determine the initial carrying amounts of the Financial Liability component and Equity component (net of issue costs) as on 1st April 2024.\n2. Prepare the complete 3-year Amortization Schedule for the Financial Liability component from FY 2024-25 to FY 2026-27 (round figures to the nearest rupee).\n3. Pass journal entries in the books of Surya Renewables Ltd. for FY 2024-25.",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 32 (Financial Instruments: Presentation): An optionally convertible debenture convertible into a fixed number of own equity shares for a fixed amount (satisfying the 'fixed-for-fixed' criterion) is a Compound Financial Instrument containing both a Financial Liability component (contractual obligation to pay interest and principal) and an Equity component (conversion option).",
+              "Ind AS 32 & Ind AS 109: The liability component is measured first at the present value of contractual cash flows discounted at the market rate for a similar non-convertible instrument (12%). The equity component is the residual amount. Directly attributable transaction/issue costs must be allocated pro-rata between liability and equity components in proportion to their initial gross carrying amounts.",
+              "Ind AS 109 (Financial Instruments): Subsequently, the net liability component is measured at Amortized Cost using the revised Effective Interest Rate (12.82%), while the equity component is never remeasured."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "Split of Compound Financial Instrument & Pro-Rata Allocation of Issue Costs (1st April 2024)",
+                "calculation_and_table": "Step 1: Gross Initial Measurement:\n- PV of Annual Interest (₹8,00,000 × 2.4019) = ₹19,21,520\n- PV of Principal Redemption (₹1,00,00,000 × 0.7118) = ₹71,18,000\n- Gross Liability Component = ₹90,39,520\n- Gross Equity Component (Residual: ₹1,00,00,000 - ₹90,39,520) = ₹9,60,480\n\nStep 2: Allocation of Issue Costs (₹2,00,000):\n- Issue Cost allocated to Liability = ₹2,00,000 × (90,39,520 / 1,00,00,000) = ₹1,80,790\n- Issue Cost allocated to Equity = ₹2,00,000 - ₹1,80,790 = ₹19,210\n\nStep 3: Net Initial Carrying Amounts:\n- Net Financial Liability = ₹90,39,520 - ₹1,80,790 = ₹88,58,730\n- Net Equity Component (Other Equity) = ₹9,60,480 - ₹19,210 = ₹9,41,270\n- Total Net Proceeds = ₹98,00,000"
+              },
+              {
+                "wn_no": "W.N. 2",
+                "title": "Amortization Schedule of Financial Liability @ EIR 12.82% p.a. (in ₹)",
+                "calculation_and_table": "Financial Year | Opening Balance (₹) | Finance Cost @ 12.82% (₹) | Coupon Paid @ 8% (₹) | Closing Balance (₹)\n2024-25 | 88,58,730 | 11,35,689 | (8,00,000) | 91,94,419\n2025-26 | 91,94,419 | 11,78,725 | (8,00,000) | 95,73,144\n2026-27 | 95,73,144 | 12,26,856* | (8,00,000) | 1,00,00,000\n*Difference of ₹421 (₹12,27,277 computed vs ₹12,26,856 plugged) is due to rounding off/approximation of EIR."
+              }
+            ],
+            "main_solution": "1. Initial Carrying Amounts on 1st April 2024 (W.N. 1):\n- Financial Liability (8% OCDs): ₹88,58,730\n- Equity Component (Other Equity): ₹9,41,270\n\n2. Amortization Schedule: Refer to W.N. 2 above (Closing liability on 31st March 2027 equals exact redemption value of ₹1,00,00,000).\n\n3. Journal Entries for FY 2024-25 (in ₹):\n\n01.04.2024:\nBank A/c (₹1,00,00,000 - ₹2,00,000) Dr. 98,00,000\n    To 8% Optionally Convertible Debentures (Financial Liability) 88,58,730\n    To Equity Component of Compound Financial Instrument (Other Equity) 9,41,270\n(Being issue of 10,000 8% OCDs bifurcated into liability and equity components net of pro-rata issue costs as per Ind AS 32 and Ind AS 109)\n\n31.03.2025:\nFinance Cost (Statement of P&L) Dr. 11,35,689\n    To 8% Optionally Convertible Debentures (Financial Liability) 3,35,689\n    To Bank A/c (Coupon @ 8%) 8,00,000\n(Being finance cost accrued @ EIR 12.82% and annual coupon interest paid)",
+            "assumptions_and_alternatives": [
+              "The minor Year 3 rounding difference of ₹421 arising from rounding the EIR to 12.82% is adjusted in Year 3 Finance Cost so the closing liability equals ₹1,00,00,000.",
+              "Alternatively, issue receipt of ₹1,00,00,000 and payment of ₹2,00,000 issue costs may be passed as two separate journal entries on 1st April 2024."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Ind AS 32/109 compound instrument & fixed-for-fixed principle + issue cost allocation rule",
+              "marks": 1.5
+            },
+            {
+              "step_no": 2,
+              "component": "W.N. 1: Gross split (₹90,39,520 / ₹9,60,480) & Pro-rata issue cost net split (₹88,58,730 / ₹9,41,270)",
+              "marks": 2.5
+            },
+            {
+              "step_no": 3,
+              "component": "W.N. 2: Complete 3-year Amortization Schedule @ 12.82% with Year 3 rounding plug & footnote",
+              "marks": 2.5
+            },
+            {
+              "step_no": 4,
+              "component": "Journal Entries for FY 2024-25 with narrations",
+              "marks": 1.5
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 1.5,
+              "working_notes_and_schedules_marks": 4.0,
+              "journal_entries_and_presentation_marks": 1.5,
+              "conclusion_and_alternatives_marks": 1.0
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Identify compound instrument under Ind AS 32 (fixed-for-fixed)",
+                "expected_value_or_treatment": "Liability measured first via PV @ 12%; Equity is residual",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 0.5 if fixed-for-fixed criterion is not mentioned."
+              },
+              {
+                "step": "Compute gross liability & equity and allocate ₹2,00,000 issue costs pro-rata",
+                "expected_value_or_treatment": "Gross: Liab ₹90,39,520, Eq ₹9,60,480; IC: Liab ₹1,80,790, Eq ₹19,210; Net: Liab ₹88,58,730, Eq ₹9,41,270",
+                "max_marks": 2.5,
+                "partial_credit_rule": "Deduct 1.0 if issue costs are expensed to P&L or deducted 100% from liability."
+              },
+              {
+                "step": "Prepare 3-year Amortization Schedule @ EIR 12.82% with rounding footnote",
+                "expected_value_or_treatment": "Yr 1 Int ₹11,35,689 (Close ₹91,94,419); Yr 2 Int ₹11,78,725 (Close ₹95,73,144); Yr 3 Int ₹12,26,856* (Close ₹1,00,00,000) + rounding footnote for ₹421",
+                "max_marks": 2.5,
+                "partial_credit_rule": "Deduct 0.5 if original 12% rate is used instead of revised EIR 12.82%; deduct 0.5 if Year 3 closing balance does not equal ₹1,00,00,000 or rounding footnote is missing."
+              },
+              {
+                "step": "Pass FY 2024-25 Journal Entries",
+                "expected_value_or_treatment": "01.04.2024 recognition entry and 31.03.2025 interest accrual/payment entry with narrations",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 0.5 for missing narrations."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 32 (Compound Financial Instruments & Fixed-for-Fixed Criterion)",
+              "Ind AS 32 (Pro-rata Allocation of Transaction Costs)",
+              "Ind AS 109 (Amortized Cost & Revised Effective Interest Rate)"
+            ],
+            "mandatory_keywords": [
+              "Compound Financial Instrument",
+              "Fixed-for-Fixed",
+              "Residual Method",
+              "Pro-Rata Allocation",
+              "Effective Interest Rate",
+              "Amortized Cost",
+              "Rounding off"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "Issue costs of ₹2,00,000",
+                "correct_treatment": "Allocated pro-rata (₹1,80,790 to Liability, ₹19,210 to Equity), NOT expensed to P&L",
+                "penalty_if_missed": "Deduct 1.0 mark"
+              },
+              {
+                "trap_description": "Discount rate for subsequent measurement",
+                "correct_treatment": "Use revised EIR 12.82% (not 12% market rate) due to issue costs",
+                "penalty_if_missed": "Deduct 1.0 mark"
+              }
+            ],
+            "presentation_criteria": [
+              "Direct PVAF/PVF formula for initial split + Full Amortization Schedule for subsequent measurement",
+              "Explicit rounding-off footnote on Year 3 Finance Cost",
+              "Journal entries with dates and narrations"
+            ],
+            "common_student_errors": [
+              "Charging ₹2,00,000 issue costs to Statement of Profit and Loss",
+              "Using 12% instead of 12.82% EIR in the amortization schedule",
+              "Failing to plug and footnote the ₹421 rounding difference in Year 3"
+            ]
+          }
+        },
+        {
+          "sub_part_id": "b",
+          "question_ref": "Q2(b)",
+          "marks": 6,
+          "standards_tested": [
+            "Ind AS 116"
+          ],
+          "question_text": "On 1st April 2024, Surya Renewables Ltd. (Lessee) entered into a 5-year lease for 5,000 sq. ft. of corporate office space at an annual lease rent of ₹10,00,000 payable at the end of each year. The lessee's incremental borrowing rate (IBR) on 1st April 2024 was 10% p.a. (PVAF @ 10% for 5 years = 3.7908). ROU Asset is depreciated on a straight-line basis over the lease term.\n\nOn 1st April 2026 (beginning of Year 3), both parties agreed to modify the lease to reduce the office space to 3,000 sq. ft. for the remaining 3 years, with a revised annual lease payment of ₹6,60,000 payable at the end of each year. The lessee's revised IBR on 1st April 2026 was 12% p.a. (PVAF @ 12% for 3 years = 2.4018).\n\nRequired:\n1. Compute the carrying amounts of the Right-of-Use (ROU) Asset and Lease Liability as on 31st March 2026 (before modification).\n2. Account for the lease modification on 1st April 2026 under Ind AS 116, clearly separating the partial termination gain/loss from the remeasurement adjustment.\n3. Pass necessary journal entries on 1st April 2026. (Round all figures to the nearest rupee).",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 116 (Leases): A lease modification that decreases the scope of the lease (reduction in leased area from 5,000 sq. ft. to 3,000 sq. ft., i.e., a 40% reduction) is accounted for in two mandatory steps on the effective date of modification:",
+              "Step 1 (Partial Termination): Proportionately decrease the carrying amounts of both the ROU Asset and Lease Liability by the percentage reduction in scope (40%), recognizing any difference as a gain or loss in the Statement of Profit and Loss.",
+              "Step 2 (Remeasurement of Remaining Lease): Remeasure the remaining Lease Liability by discounting the revised lease payments at the revised discount rate (12%), and make a corresponding adjustment to the remaining ROU Asset (no P&L impact)."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "ROU Asset and Lease Liability as on 31st March 2026 (Pre-Modification)",
+                "calculation_and_table": "Initial Recognition (1st April 2024):\n- Lease Liability = ROU Asset = ₹10,00,000 × 3.7908 = ₹37,90,800\n\nROU Asset on 31st March 2026:\n- Annual Depreciation (SLM over 5 years) = ₹37,90,800 / 5 = ₹7,58,160\n- Carrying Amount after 2 years = ₹37,90,800 - (2 × ₹7,58,160) = ₹22,74,480\n\nLease Liability Schedule (Years 1 & 2 @ 10%):\nYear | Opening (₹) | Interest @ 10% (₹) | Payment (₹) | Closing (₹)\nFY 2024-25 | 37,90,800 | 3,79,080 | (10,00,000) | 31,69,880\nFY 2025-26 | 31,69,880 | 3,16,988 | (10,00,000) | 24,86,868"
+              },
+              {
+                "wn_no": "W.N. 2",
+                "title": "Two-Step Lease Modification Accounting on 1st April 2026",
+                "calculation_and_table": "Scope Reduction % = (5,000 - 3,000) / 5,000 = 40%\n\nStep 1: Proportionate Derecognition (40% Partial Termination):\n- Lease Liability derecognized (40% × ₹24,86,868) = ₹9,94,747\n- ROU Asset derecognized (40% × ₹22,74,480) = ₹9,09,792\n- Gain on Partial Termination (Statement of P&L) = ₹9,94,747 - ₹9,09,792 = ₹84,955\n- Remaining balances before remeasurement: Lease Liability = ₹14,92,121; ROU Asset = ₹13,64,688\n\nStep 2: Remeasurement of Remaining Lease (3 years @ Revised IBR 12%):\n- Revised Lease Liability = ₹6,60,000 × 2.4018 = ₹15,85,188\n- Remeasurement Increase in Lease Liability = ₹15,85,188 - ₹14,92,121 = ₹93,067\n- Revised ROU Asset = ₹13,64,688 + ₹93,067 = ₹14,57,755"
+              }
+            ],
+            "main_solution": "1. Pre-Modification Balances as on 31st March 2026 (W.N. 1):\n- ROU Asset: ₹22,74,480\n- Lease Liability: ₹24,86,868\n\n2. Post-Modification Balances as on 1st April 2026 (W.N. 2):\n- Gain on Partial Termination (P&L): ₹84,955\n- Revised Lease Liability: ₹15,85,188\n- Revised ROU Asset: ₹14,57,755\n\n3. Journal Entries on 1st April 2026 (in ₹):\n\nEntry 1 (40% Partial Termination of Lease):\nLease Liability A/c Dr. 9,94,747\n    To Right-of-Use (ROU) Asset A/c 9,09,792\n    To Gain on Lease Modification / Termination (Statement of P&L) 84,955\n(Being proportionate 40% reduction in ROU Asset and Lease Liability and recognition of gain in P&L as per Ind AS 116)\n\nEntry 2 (Remeasurement of Remaining 60% Lease at Revised IBR 12%):\nRight-of-Use (ROU) Asset A/c Dr. 93,067\n    To Lease Liability A/c 93,067\n(Being remeasurement adjustment for remaining 3-year lease at revised rent of ₹6,60,000 and revised IBR of 12%)",
+            "assumptions_and_alternatives": [
+              "A single combined net journal entry (Dr. Lease Liability ₹9,01,680; Cr. ROU Asset ₹8,16,725; Cr. Gain on Modification ₹84,955) is also acceptable provided the two-step calculation is explicitly demonstrated in Working Notes."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Ind AS 116 two-step principle for lease modification decreasing scope",
+              "marks": 1.0
+            },
+            {
+              "step_no": 2,
+              "component": "W.N. 1: Pre-modification ROU Asset (₹22,74,480) & Lease Liability (₹24,86,868)",
+              "marks": 2.0
+            },
+            {
+              "step_no": 3,
+              "component": "W.N. 2: 40% Partial Termination Gain (₹84,955) & Remeasurement Increase (₹93,067)",
+              "marks": 2.0
+            },
+            {
+              "step_no": 4,
+              "component": "Journal Entries on 1st April 2026 with narrations",
+              "marks": 1.0
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 1.2,
+              "working_notes_and_schedules_marks": 2.4,
+              "journal_entries_and_presentation_marks": 1.5,
+              "conclusion_and_alternatives_marks": 0.9
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Compute Year 2 closing ROU Asset and Lease Liability",
+                "expected_value_or_treatment": "Initial ₹37,90,800; Yr 2 ROU = ₹22,74,480; Yr 2 LL = ₹24,86,868",
+                "max_marks": 2.0,
+                "partial_credit_rule": "1.0 for ROU Asset, 1.0 for Lease Liability schedule."
+              },
+              {
+                "step": "Step 1: Derecognize 40% of ROU and LL and take difference to P&L",
+                "expected_value_or_treatment": "LL derec ₹9,94,747; ROU derec ₹9,09,792; Gain in P&L = ₹84,955",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Zero marks on Step 1 if student skips proportionate derecognition and adjusts everything to ROU Asset."
+              },
+              {
+                "step": "Step 2: Remeasure remaining LL at revised 12% IBR and adjust ROU Asset",
+                "expected_value_or_treatment": "Revised LL = ₹15,85,188; Increase = ₹93,067 adjusted to ROU Asset (Revised ROU = ₹14,57,755)",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 0.5 if old 10% IBR is used instead of revised 12% IBR."
+              },
+              {
+                "step": "Pass journal entries on 1st April 2026",
+                "expected_value_or_treatment": "Two separate entries (or one combined entry supported by two-step workings) with narrations",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Deduct 0.5 for missing narrations."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 116 (Lease Modification Decreasing Scope - Partial Termination & Remeasurement)"
+            ],
+            "mandatory_keywords": [
+              "Decrease in Scope",
+              "Proportionate Derecognition",
+              "Partial Termination Gain",
+              "Revised Incremental Borrowing Rate",
+              "Remeasurement of Lease Liability",
+              "Right-of-Use Asset"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "Taking entire modification difference to ROU Asset without recognizing P&L gain",
+                "correct_treatment": "Mandatory 40% proportionate derecognition first, recognizing ₹84,955 gain in P&L",
+                "penalty_if_missed": "Deduct 1.5 marks"
+              }
+            ],
+            "presentation_criteria": [
+              "Year-wise pre-modification Lease Liability table",
+              "Explicit Step 1 and Step 2 separation in Working Notes",
+              "Balanced journal entries with narrations"
+            ],
+            "common_student_errors": [
+              "Computing 40% reduction on original initial balances instead of Year 2 closing carrying amounts",
+              "Failing to separate P&L gain (₹84,955) from ROU remeasurement adjustment (₹93,067)",
+              "Using the original 10% discount rate instead of revised 12% IBR"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question_no": "Q3",
+      "title": "Revenue Allocation with Bill-and-Hold & Contract Costs; Borrowing Costs & Government Grants",
+      "total_marks": 14,
+      "standards_and_chapters": [
+        "Ind AS 115",
+        "Ind AS 23",
+        "Ind AS 20"
+      ],
+      "common_scenario": "Deccan MedTech Ltd., a medical imaging equipment manufacturer, expanded its commercial contracts and manufacturing capacity during FY 2025-26. Ignore GST and income tax implications.",
+      "sub_parts": [
+        {
+          "sub_part_id": "a",
+          "question_ref": "Q3(a)",
+          "marks": 8,
+          "standards_tested": [
+            "Ind AS 115"
+          ],
+          "question_text": "On 1st April 2025, Deccan MedTech Ltd. entered into a contract with Apollo Diagnostics for a bundled consideration of ₹108.00 lakhs covering three distinct performance obligations:\n1. Supply of a specialized MRI Machine (Standalone Selling Price [SSP]: ₹90.00 lakhs).\n2. Two-year preventive maintenance service from 1st April 2025 to 31st March 2027 (SSP: ₹15.00 lakhs).\n3. Two-year service-type extended warranty from 1st April 2025 to 31st March 2027 (SSP: ₹15.00 lakhs).\n\nDue to ongoing civil renovation at Apollo Diagnostics' imaging wing, Apollo requested Deccan MedTech Ltd. in writing to hold the completed MRI machine at Deccan's warehouse until 30th June 2026 (Bill-and-Hold arrangement). As on 1st April 2025:\n- The MRI machine was complete, inspected, and tested as ready for physical transfer.\n- It was physically segregated in a dedicated bay tagged exclusively to Apollo Diagnostics.\n- Under the contract terms, Deccan MedTech Ltd. cannot redirect or sell this machine to any other customer.\n\nSeparately, Deccan MedTech Ltd. incurred ₹3.00 lakhs towards travel, bid preparation, and technical proposal expenses before winning the contract. These costs would have been incurred even if the contract had not been won.\n\nRequired:\n1. Allocate the transaction price of ₹108.00 lakhs across the three performance obligations.\n2. Evaluate whether control of the MRI machine transfers on 1st April 2025 under the Bill-and-Hold criteria of Ind AS 115 (present a Requirement vs. Case Fact analysis).\n3. Advise on the accounting treatment of the ₹3.00 lakhs bid/proposal costs.\n4. Compute the total revenue to be recognized for FY 2025-26 and state the Contract Liability as on 31st March 2026 (assuming full payment of ₹108.00 lakhs was received on 1st April 2025).",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 115 (Revenue from Contracts with Customers): When a contract contains multiple distinct performance obligations, the transaction price is allocated to each obligation in proportion to their relative Standalone Selling Prices (SSPs), allocating any bundle discount proportionately unless observable evidence links the discount to specific obligations.",
+              "Ind AS 115 (Bill-and-Hold Arrangements): Revenue is recognized before physical delivery only when the customer obtains control, which requires satisfying all four cumulative criteria: (1) substantive reason for bill-and-hold, (2) product separately identified as belonging to the customer, (3) product currently ready for physical transfer, and (4) entity cannot use the product or direct it to another customer.",
+              "Ind AS 115 (Contract Costs): Only incremental costs of obtaining a contract (costs that would NOT have been incurred if the contract had not been obtained, such as sales commissions) are capitalized. Costs incurred regardless of whether the contract is obtained (bid/proposal/travel costs) must be expensed as incurred unless explicitly rechargeable to the customer."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "Allocation of Transaction Price (Relative SSP Method)",
+                "calculation_and_table": "Performance Obligation | SSP (₹ lakhs) | Proportion | Allocated Price (₹ lakhs) | Recognition Pattern\nMRI Machine | 90.00 | 90/120 (75.0%) | 81.00 | Point in time (01.04.2025)\n2-Year Preventive Maintenance | 15.00 | 15/120 (12.5%) | 13.50 | Over time (2 years: ₹6.75/yr)\n2-Year Extended Warranty (Service-type) | 15.00 | 15/120 (12.5%) | 13.50 | Over time (2 years: ₹6.75/yr)\nTotal | 120.00 | 100.0% | 108.00 | "
+              },
+              {
+                "wn_no": "W.N. 2",
+                "title": "Bill-and-Hold Criteria Evaluation (Requirement vs. Case Fact)",
+                "calculation_and_table": "Ind AS 115 Criterion | Case Fact | Met?\n1. Substantive reason for bill-and-hold | Customer requested delayed delivery in writing due to hospital wing renovation | Yes\n2. Product separately identified as customer's | Machine is physically segregated and tagged exclusively to Apollo Diagnostics | Yes\n3. Product currently ready for physical transfer | Machine is complete, inspected, and tested as ready for dispatch | Yes\n4. Entity cannot use or redirect product | Contract prohibits Deccan MedTech from redirecting or selling to another customer | Yes"
+              }
+            ],
+            "main_solution": "1. Transaction Price Allocation (W.N. 1): MRI Machine = ₹81.00 lakhs; Preventive Maintenance = ₹13.50 lakhs; Extended Warranty = ₹13.50 lakhs (Total = ₹108.00 lakhs).\n\n2. Bill-and-Hold Assessment (W.N. 2): Since all four cumulative criteria of Ind AS 115 are satisfied on 1st April 2025, control of the MRI machine transfers to Apollo Diagnostics on 1st April 2025, and ₹81.00 lakhs is recognized at a point in time on 1st April 2025.\n(Note: Deccan MedTech Ltd. should also consider whether custodial/warehousing services represent an additional distinct performance obligation if material; since no standalone price or material custodial fee is indicated, allocation is limited to the three stated obligations.)\n\n3. Treatment of Bid & Proposal Costs (₹3.00 lakhs): Nil capitalization. Since the ₹3.00 lakhs travel and bid preparation costs would have been incurred regardless of whether the contract was won (and are not explicitly chargeable to Apollo Diagnostics), they are NOT incremental costs of obtaining a contract and must be expensed immediately to the Statement of Profit and Loss.\n\n4. Revenue for FY 2025-26 & Contract Liability as on 31st March 2026:\n- MRI Machine (Point in time): ₹81.00 lakhs\n- Preventive Maintenance (Year 1 of 2: ₹13.50 / 2): ₹6.75 lakhs\n- Service-type Extended Warranty (Year 1 of 2: ₹13.50 / 2): ₹6.75 lakhs\n- Total Revenue Recognized in FY 2025-26: ₹94.50 lakhs\n- Closing Contract Liability (Unearned Revenue) as on 31st March 2026: ₹108.00 - ₹94.50 = ₹13.50 lakhs (representing Year 2 maintenance ₹6.75 lakhs + Year 2 warranty ₹6.75 lakhs).",
+            "assumptions_and_alternatives": [
+              "It is assumed that custodial storage services during the bill-and-hold period are immaterial and not a separate performance obligation.",
+              "The extended warranty is a service-type warranty (distinct performance obligation under Ind AS 115), not an assurance-type warranty under Ind AS 37."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "W.N. 1: Relative SSP allocation (₹81.00, ₹13.50, ₹13.50 lakhs)",
+              "marks": 2.0
+            },
+            {
+              "step_no": 2,
+              "component": "W.N. 2: All 4 Bill-and-Hold criteria evaluated in Requirement vs. Fact table + custodial service note",
+              "marks": 2.5
+            },
+            {
+              "step_no": 3,
+              "component": "Correct expense treatment (Nil capitalization) of ₹3.00 lakhs non-incremental bid costs",
+              "marks": 1.5
+            },
+            {
+              "step_no": 4,
+              "component": "FY 2025-26 Revenue (₹94.50 lakhs) & Closing Contract Liability (₹13.50 lakhs)",
+              "marks": 2.0
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 1.6,
+              "working_notes_and_schedules_marks": 3.2,
+              "journal_entries_and_presentation_marks": 2.0,
+              "conclusion_and_alternatives_marks": 1.2
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Allocate ₹108 lakhs using relative SSPs (90:15:15)",
+                "expected_value_or_treatment": "MRI ₹81.00 lakhs; Maintenance ₹13.50 lakhs; Extended Warranty ₹13.50 lakhs",
+                "max_marks": 2.0,
+                "partial_credit_rule": "Deduct 1.0 if entire ₹12 lakhs discount is applied only to the MRI machine."
+              },
+              {
+                "step": "Check all 4 Ind AS 115 Bill-and-Hold criteria",
+                "expected_value_or_treatment": "All 4 met -> Control transfers on 01.04.2025; brief note on custodial service consideration",
+                "max_marks": 2.5,
+                "partial_credit_rule": "0.5 per criterion + 0.5 for conclusion & custodial service note."
+              },
+              {
+                "step": "Evaluate ₹3.00 lakhs bid/proposal cost",
+                "expected_value_or_treatment": "Expensed to P&L (Nil capitalization) because it is NOT an incremental cost of obtaining a contract",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Zero marks if capitalized and amortized over 2 years."
+              },
+              {
+                "step": "Compute Year 1 Revenue and Closing Contract Liability",
+                "expected_value_or_treatment": "Revenue = ₹94.50 lakhs (81 + 6.75 + 6.75); Contract Liability = ₹13.50 lakhs",
+                "max_marks": 2.0,
+                "partial_credit_rule": "1.0 for revenue breakdown, 1.0 for Contract Liability."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 115 (Allocation of Transaction Price based on Relative SSP)",
+              "Ind AS 115 (Bill-and-Hold Arrangements - Four Cumulative Criteria)",
+              "Ind AS 115 (Incremental Costs of Obtaining a Contract)",
+              "Ind AS 115 (Service-type Warranty as Distinct Performance Obligation)"
+            ],
+            "mandatory_keywords": [
+              "Standalone Selling Price",
+              "Distinct Performance Obligation",
+              "Substantive Reason",
+              "Separately Identified",
+              "Ready for Physical Transfer",
+              "Cannot Redirect",
+              "Custodial Services",
+              "Incremental Cost",
+              "Contract Liability"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "₹3.00 lakhs pre-contract travel & bid proposal costs",
+                "correct_treatment": "Expensed immediately (Nil capitalization) since incurred regardless of winning contract",
+                "penalty_if_missed": "Deduct 1.5 marks"
+              },
+              {
+                "trap_description": "Service-type extended warranty",
+                "correct_treatment": "Accounted as a distinct performance obligation under Ind AS 115 over 2 years (not Ind AS 37 provision)",
+                "penalty_if_missed": "Deduct 0.5 mark"
+              }
+            ],
+            "presentation_criteria": [
+              "Relative SSP allocation table",
+              "Requirement vs. Case Fact comparison table for Bill-and-Hold criteria"
+            ],
+            "common_student_errors": [
+              "Capitalizing the ₹3.00 lakhs proposal cost as an asset",
+              "Deferring MRI revenue until physical dispatch on 30th June 2026 despite all 4 bill-and-hold criteria being met",
+              "Recognizing entire ₹13.50 lakhs extended warranty in Year 1"
+            ]
+          }
+        },
+        {
+          "sub_part_id": "b",
+          "question_ref": "Q3(b)",
+          "marks": 6,
+          "standards_tested": [
+            "Ind AS 23",
+            "Ind AS 20"
+          ],
+          "question_text": "On 1st April 2025, Deccan MedTech Ltd. commenced construction of a qualifying manufacturing plant which was ready for intended use on 31st March 2026. Active construction was paused for 2 months (July–August 2025) due to a routine, expected local statutory monsoon ban applicable to civil works in that region.\n\nConstruction expenditure incurred:\n- 1st April 2025: ₹100.00 lakhs (funded entirely from a specific 10% loan of ₹100.00 lakhs borrowed on 1st April 2025; temporary investment of surplus specific loan funds earned ₹2.50 lakhs during the year).\n- 1st July 2025: ₹80.00 lakhs (funded from general borrowings).\n- 1st January 2026: ₹40.00 lakhs (funded from general borrowings).\n\nGeneral borrowings outstanding throughout FY 2025-26:\n- 11% Term Loan: ₹150.00 lakhs\n- 13.5% Debentures: ₹100.00 lakhs\n\nAdditionally, on 1st April 2025, the company received a non-refundable government grant of ₹40.00 lakhs specifically towards the cost of this plant. The plant has a useful life of 10 years with nil residual value (SLM depreciation commencing 1st April 2026).\n\nRequired:\n1. Advise whether borrowing cost capitalization should be suspended during the 2-month monsoon delay.\n2. Compute the total borrowing cost to be capitalized under Ind AS 23 and the initial cost of the plant.\n3. Show the accounting treatment of the ₹40.00 lakhs government grant and annual P&L impact from FY 2026-27 onwards under BOTH permissible methods of Ind AS 20.",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 23 (Borrowing Costs): Capitalization of borrowing costs is suspended during extended periods of inactive development, EXCEPT when a temporary delay is a necessary part of the process of getting an asset ready for its intended use (such as expected seasonal/monsoon delays typical to the geographical region). Therefore, capitalization is NOT suspended during the 2-month monsoon ban.",
+              "Ind AS 23: Specific borrowing costs eligible for capitalization equal actual borrowing costs less temporary investment income. General borrowing costs are capitalized by applying the weighted average capitalization rate to weighted average general expenditure.",
+              "Ind AS 20 (Accounting for Government Grants): Grants related to depreciable assets may be presented under either of two permissible methods: (1) Setting up the grant as Deferred Income and recognizing it in P&L on a systematic basis over the asset's useful life, OR (2) Deducting the grant in arriving at the carrying amount of the asset (reducing future depreciation)."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "Computation of Capitalization Rate & Borrowing Costs (Ind AS 23)",
+                "calculation_and_table": "1. Specific Borrowing Cost:\n- Interest @ 10% on ₹100.00 lakhs for 12 months = ₹10.00 lakhs\n- Less: Temporary Investment Income = (₹2.50 lakhs)\n- Net Specific Borrowing Cost Capitalized = ₹7.50 lakhs\n\n2. Capitalization Rate for General Borrowings:\n- 11% Term Loan (₹150.00 lakhs × 11%) = ₹16.50 lakhs\n- 13.5% Debentures (₹100.00 lakhs × 13.5%) = ₹13.50 lakhs\n- Total General Borrowing Interest = ₹30.00 lakhs on Total Principal ₹250.00 lakhs\n- Weighted Average Capitalization Rate = (30.00 / 250.00) × 100 = 12.00% p.a.\n\n3. Weighted Average General Expenditure:\n- 1st July 2025: ₹80.00 lakhs × (9 / 12) = ₹60.00 lakhs\n- 1st January 2026: ₹40.00 lakhs × (3 / 12) = ₹10.00 lakhs\n- Total Weighted Average General Expenditure = ₹70.00 lakhs\n- General Borrowing Cost Capitalized = ₹70.00 lakhs × 12% = ₹8.40 lakhs\n\n4. Total Borrowing Cost Capitalized = ₹7.50 + ₹8.40 = ₹15.90 lakhs\n5. Total Cost of Plant (before grant) = ₹100 + ₹80 + ₹40 + ₹15.90 = ₹235.90 lakhs"
+              }
+            ],
+            "main_solution": "1. 2-Month Monsoon Suspension (Ind AS 23): Capitalization shall NOT be suspended. Because the statutory monsoon ban is a routine, expected seasonal delay inherent to construction in that geographical region, it is considered a necessary part of getting the asset ready for use.\n\n2. Total Borrowing Cost & Initial Plant Cost (W.N. 1):\n- Borrowing Cost Capitalized: ₹15.90 lakhs (Specific ₹7.50 lakhs + General ₹8.40 lakhs)\n- Total Cost of Plant (before grant): ₹235.90 lakhs\n\n3. Treatment of ₹40.00 lakhs Government Grant under Both Ind AS 20 Methods (from FY 2026-27 onwards):\n\nMethod 1 — Deferred Income Approach:\n- Gross Carrying Amount of Plant on 31st March 2026: ₹235.90 lakhs\n- Deferred Government Grant Liability recognized on 1st April 2025: ₹40.00 lakhs\n- Annual Depreciation Expense (₹235.90 / 10 years): ₹23.59 lakhs (Dr. P&L)\n- Annual Grant Income Amortized (₹40.00 / 10 years): ₹4.00 lakhs (Cr. P&L as Other Income)\n- Net Annual Impact on Statement of P&L: ₹19.59 lakhs expense\n\nMethod 2 — Deduction from Carrying Amount of Asset:\n- Net Carrying Amount of Plant on 31st March 2026: ₹235.90 - ₹40.00 = ₹195.90 lakhs\n- Annual Depreciation Expense (₹195.90 / 10 years): ₹19.59 lakhs (Dr. P&L)\n- Net Annual Impact on Statement of P&L: ₹19.59 lakhs expense (identical net P&L impact under both methods).",
+            "assumptions_and_alternatives": [
+              "Under Ind AS 20, both the Deferred Income method and the Asset Deduction method are equally permissible accounting policy choices (post the 2018 amendment to Ind AS 20 aligning with IAS 20)."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Correct reasoning for NOT suspending capitalization during expected 2-month monsoon delay",
+              "marks": 1.0
+            },
+            {
+              "step_no": 2,
+              "component": "Specific borrowing cost (₹7.50 lakhs) & General capitalization rate (12%)",
+              "marks": 1.5
+            },
+            {
+              "step_no": 3,
+              "component": "General borrowing cost (₹8.40 lakhs), Total BC (₹15.90 lakhs) & Plant Cost (₹235.90 lakhs)",
+              "marks": 1.5
+            },
+            {
+              "step_no": 4,
+              "component": "Both Ind AS 20 methods (Deferred Income & Asset Deduction) showing ₹19.59 lakhs net annual P&L impact",
+              "marks": 2.0
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 1.2,
+              "working_notes_and_schedules_marks": 2.4,
+              "journal_entries_and_presentation_marks": 1.5,
+              "conclusion_and_alternatives_marks": 0.9
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Evaluate 2-month monsoon ban under Ind AS 23 suspension rules",
+                "expected_value_or_treatment": "Do NOT suspend capitalization (routine/expected geographical delay)",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Zero marks if 2 months' interest is deducted from capitalization."
+              },
+              {
+                "step": "Compute Specific BC, General Cap Rate, and General BC",
+                "expected_value_or_treatment": "Specific = ₹7.50 (10 - 2.5); Cap rate = 12% (30/250); Weighted Gen Exp = ₹70; Gen BC = ₹8.40; Total BC = ₹15.90; Plant Cost = ₹235.90 lakhs",
+                "max_marks": 3.0,
+                "partial_credit_rule": "1.0 for Specific BC, 1.0 for Cap Rate, 1.0 for Weighted Exp & Total Plant Cost."
+              },
+              {
+                "step": "Present both Ind AS 20 methods",
+                "expected_value_or_treatment": "Method 1: Asset ₹235.90, Dep ₹23.59, Grant Inc ₹4.00, Net ₹19.59; Method 2: Asset ₹195.90, Dep ₹19.59",
+                "max_marks": 2.0,
+                "partial_credit_rule": "1.0 per method; deduct 0.5 if candidate claims only Deferred Income method is allowed under Ind AS 20 (outdated pre-2018 rule)."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 23 (Suspension of Capitalization - Necessary/Seasonal Delays)",
+              "Ind AS 23 (Specific Borrowings & General Borrowing Capitalization Rate)",
+              "Ind AS 20 (Asset-Related Grants - Deferred Income vs. Asset Cost Deduction)"
+            ],
+            "mandatory_keywords": [
+              "Temporary Delay",
+              "Necessary Part of Process",
+              "Temporary Investment Income",
+              "Weighted Average Capitalization Rate",
+              "Deferred Income",
+              "Deduction from Carrying Amount"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "2-month statutory monsoon pause",
+                "correct_treatment": "No suspension of borrowing cost capitalization (full 12 months / 9 months / 3 months applied)",
+                "penalty_if_missed": "Deduct 1.0 mark"
+              },
+              {
+                "trap_description": "Outdated pre-2018 Ind AS 20 carve-out misconception",
+                "correct_treatment": "Ind AS 20 permits BOTH Deferred Income and Asset Cost Deduction methods",
+                "penalty_if_missed": "Deduct 1.0 mark"
+              }
+            ],
+            "presentation_criteria": [
+              "Step-by-step W.N. 1 for Ind AS 23",
+              "Clear side-by-side or structured presentation of Method 1 and Method 2 under Ind AS 20"
+            ],
+            "common_student_errors": [
+              "Suspending borrowing cost capitalization for 2 months during the monsoon ban",
+              "Forgetting to deduct ₹2.50 lakhs temporary investment income from specific borrowing cost",
+              "Stating that Ind AS 20 prohibits deducting government grants from the asset's carrying amount (outdated pre-2018 position)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question_no": "Q4",
+      "title": "Defined Benefit Plan (Ind AS 19), Share-Based Payment Repricing (Ind AS 102) & Loan Covenant Waiver (Ind AS 1 Carve-out)",
+      "total_marks": 14,
+      "standards_and_chapters": [
+        "Ind AS 19",
+        "Ind AS 102",
+        "Ind AS 1",
+        "Ind AS 10"
+      ],
+      "common_scenario": "Narmada Precision Ltd., an engineering components company in India, is finalizing its financial statements for the year ended 31st March 2026 (approved by the Board of Directors on 25th May 2026). Address the following three independent accounting issues.",
+      "sub_parts": [
+        {
+          "sub_part_id": "a",
+          "question_ref": "Q4(a)",
+          "marks": 6,
+          "standards_tested": [
+            "Ind AS 19"
+          ],
+          "question_text": "Narmada Precision Ltd. operates a funded Defined Benefit Gratuity Plan. The following actuarial data (in ₹ lakhs) is provided for FY 2025-26:\n- Defined Benefit Obligation (DBO) as on 1st April 2025: ₹200.00\n- Fair Value of Plan Assets as on 1st April 2025: ₹180.00\n- Current Service Cost for FY 2025-26: ₹35.00\n- Past Service Cost (plan amendment effective 1st April 2025, vesting over 3 years): ₹10.00\n- Benefits paid to retiring employees during the year: ₹25.00\n- Contributions paid by employer to the trust during the year: ₹30.00\n- Actuarial Valuation of Closing DBO as on 31st March 2026: ₹242.00\n- Fair Value of Closing Plan Assets as on 31st March 2026: ₹205.00\n- Market yield on Government Bonds (matching currency & term): 8% p.a. (Market yield on AAA corporate bonds: 9.5% p.a.)\n\nRequired:\n1. Identify the correct discount rate under Ind AS 19 (highlighting the Indian carve-out) and explain the treatment of unvested Past Service Cost.\n2. Prepare separate reconciliation tables for (A) Defined Benefit Obligation, (B) Plan Assets, (C) Net Remeasurement Gain/(Loss) in OCI, and (D) Extract of Statement of Profit and Loss and OCI for FY 2025-26.",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 19 (Carve-out from IAS 19): In India, the discount rate for Defined Benefit Obligations MUST be determined by reference to market yields on Government Bonds (8% p.a.), NOT high-quality corporate bonds (9.5% p.a. is ignored), regardless of whether a deep corporate bond market exists.",
+              "Ind AS 19 (Past Service Cost): Past service cost arising from a plan amendment is recognized immediately in full in the Statement of Profit and Loss in the period of amendment, irrespective of whether the benefits are vested or unvested (no deferral over 3 years).",
+              "Ind AS 19 (Net Interest & Remeasurements): Net interest on the net defined benefit liability is calculated using the same discount rate (8%) for both DBO and Plan Assets and recognized in P&L. Actuarial gains/losses on DBO and return on plan assets excluding interest income are recognized in OCI (not reclassified to P&L)."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "(A) Reconciliation of Defined Benefit Obligation & (B) Plan Assets (₹ in lakhs)",
+                "calculation_and_table": "(A) Defined Benefit Obligation (DBO):\nOpening Balance (01.04.2025) | 200.00\nAdd: Interest Cost (8% × ₹200.00) | 16.00\nAdd: Current Service Cost | 35.00\nAdd: Past Service Cost (recognized in full immediately) | 10.00\nLess: Benefits Paid | (25.00)\nExpected Closing DBO | 236.00\nActuarial Loss on DBO (Balancing figure: ₹242.00 - ₹236.00) -> OCI | 6.00\nClosing DBO (31.03.2026) | 242.00\n\n(B) Fair Value of Plan Assets:\nOpening Balance (01.04.2025) | 180.00\nAdd: Interest Income (8% × ₹180.00) | 14.40\nAdd: Employer Contributions | 30.00\nLess: Benefits Paid | (25.00)\nExpected Closing Plan Assets | 199.40\nActuarial Gain / Return above interest (Balancing figure: ₹205.00 - ₹199.40) -> OCI | 5.60\nClosing Plan Assets (31.03.2026) | 205.00"
+              }
+            ],
+            "main_solution": "1. Discount Rate & Past Service Cost:\n- Discount Rate: 8% p.a. (Government Bond yield) per the Ind AS 19 carve-out (9.5% AAA corporate bond yield is ignored).\n- Past Service Cost: Entire ₹10.00 lakhs is expensed immediately in FY 2025-26 P&L despite the 3-year vesting period.\n\n2. (A) & (B) Reconciliation Tables: Refer to W.N. 1 above.\n\n3. (C) Net Remeasurement Gain / (Loss) in OCI (₹ in lakhs):\n- Actuarial Gain on Plan Assets: +₹5.60 lakhs\n- Less: Actuarial Loss on DBO: (₹6.00 lakhs)\n- Net Remeasurement Loss recognized in OCI (not reclassified to P&L): (₹0.40 lakhs)\n\n4. (D) Extract of Statement of Profit and Loss & OCI for FY 2025-26 (₹ in lakhs):\nStatement of Profit and Loss (Employee Benefit Expense):\n- Current Service Cost: ₹35.00\n- Past Service Cost: ₹10.00\n- Net Interest Cost (₹16.00 - ₹14.40): ₹1.60\n- Total Expense in Statement of P&L: ₹46.60 lakhs\n\nOther Comprehensive Income (Items that will NOT be reclassified to P&L):\n- Net Remeasurement Loss on Defined Benefit Plan: ₹0.40 lakhs\n\nBalance Sheet Extract (31st March 2026):\n- Net Defined Benefit Liability (Closing DBO ₹242.00 - Closing Plan Assets ₹205.00): ₹37.00 lakhs",
+            "assumptions_and_alternatives": [
+              "Contributions and benefit payments are assumed to occur at the end of the reporting period (standard ICAI convention unless mid-year timing is explicitly specified)."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Ind AS 19 Carve-out (8% Govt Bond yield) & immediate recognition of ₹10 lakhs Past Service Cost",
+              "marks": 1.5
+            },
+            {
+              "step_no": 2,
+              "component": "Table (A) DBO Reconciliation (Expected ₹236.00; Actuarial Loss ₹6.00)",
+              "marks": 1.5
+            },
+            {
+              "step_no": 3,
+              "component": "Table (B) Plan Assets Reconciliation (Expected ₹199.40; Actuarial Gain ₹5.60)",
+              "marks": 1.5
+            },
+            {
+              "step_no": 4,
+              "component": "Table (C) Net OCI Loss (₹0.40) & Table (D) P&L Extract (₹46.60) + Net Liability (₹37.00)",
+              "marks": 1.5
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 1.5,
+              "working_notes_and_schedules_marks": 2.4,
+              "journal_entries_and_presentation_marks": 1.5,
+              "conclusion_and_alternatives_marks": 0.6
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Select 8% Government Bond yield (Ind AS 19 carve-out) and expense full ₹10 lakhs Past Service Cost",
+                "expected_value_or_treatment": "8% discount rate (ignore 9.5% corporate bond); ₹10.00 lakhs PSC expensed immediately",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 1.0 if 9.5% used; deduct 0.5 if PSC amortized over 3 years."
+              },
+              {
+                "step": "Reconcile DBO",
+                "expected_value_or_treatment": "Interest ₹16.00; Expected DBO ₹236.00; Actuarial Loss ₹6.00 lakhs",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Consequential credit if 9.5% was erroneously used but mechanics are right."
+              },
+              {
+                "step": "Reconcile Plan Assets",
+                "expected_value_or_treatment": "Interest ₹14.40; Expected PA ₹199.40; Actuarial Gain ₹5.60 lakhs",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 0.5 if employer contributions or benefits paid are mis-signed."
+              },
+              {
+                "step": "Present Net OCI and P&L Extract",
+                "expected_value_or_treatment": "P&L = ₹46.60 lakhs; OCI Loss = ₹0.40 lakhs (non-reclassifiable); Closing Net Liability = ₹37.00 lakhs",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 0.5 if OCI item is not stated as non-reclassifiable."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 19 (Carve-out: Government Bond Yields as Discount Rate)",
+              "Ind AS 19 (Immediate Recognition of Past Service Cost)",
+              "Ind AS 19 (Remeasurements in OCI - Not Reclassified to P&L)"
+            ],
+            "mandatory_keywords": [
+              "Government Bonds",
+              "Carve-out",
+              "Past Service Cost",
+              "Immediately in Profit or Loss",
+              "Net Interest Cost",
+              "Actuarial Loss",
+              "Other Comprehensive Income",
+              "Not Reclassified to Profit or Loss"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "AAA Corporate Bond yield of 9.5% p.a.",
+                "correct_treatment": "Ignored under Ind AS 19 carve-out; use 8% Government Bond yield",
+                "penalty_if_missed": "Deduct 1.0 mark"
+              },
+              {
+                "trap_description": "Unvested Past Service Cost (3-year vesting)",
+                "correct_treatment": "Expensed 100% immediately in FY 2025-26, NOT amortized over 3 years",
+                "penalty_if_missed": "Deduct 0.5 mark"
+              }
+            ],
+            "presentation_criteria": [
+              "Four distinct structured tables: (A) DBO, (B) Plan Assets, (C) Net Actuarial Gain/(Loss), (D) Extract of P&L and OCI"
+            ],
+            "common_student_errors": [
+              "Using 9.5% AAA corporate bond yield instead of 8% government bond yield",
+              "Amortizing ₹10 lakhs Past Service Cost over 3 years",
+              "Mixing up the signs of Actuarial Loss on DBO (-6.00) and Actuarial Gain on Plan Assets (+5.60)"
+            ]
+          }
+        },
+        {
+          "sub_part_id": "b",
+          "question_ref": "Q4(b)",
+          "marks": 4,
+          "standards_tested": [
+            "Ind AS 102"
+          ],
+          "question_text": "On 1st April 2024, Narmada Precision Ltd. granted 100 equity-settled share options each to 500 employees, conditional upon completing 3 years of continuous service. The grant-date fair value of each option was ₹60.\n- At the end of Year 1 (31st March 2025), 40 employees had left, and the company estimated that 60 more employees would leave during Years 2 and 3.\n- On 1st April 2025 (beginning of Year 2), following a share price slump, the company repriced the options to restore employee morale. Immediately before repricing, the fair value of the original option was ₹42, and immediately after repricing, the fair value of the modified option was ₹54.\n- At the end of Year 2 (31st March 2026), 30 more employees left during Year 2, and the company revised its estimate to 20 additional employees leaving in Year 3.\n\nRequired:\nCompute the Employee Benefit Expense to be recognized under Ind AS 102 for Year 1 (FY 2024-25) and Year 2 (FY 2025-26).",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 102 (Share-Based Payment): Equity-settled share-based payments are measured at grant-date fair value and recognized over the vesting period based on the best available estimate of the number of equity instruments expected to vest.",
+              "Ind AS 102 (Modification Increasing Fair Value): When a modification (such as repricing) increases the fair value of equity instruments granted, the entity must continue recognizing the original grant-date fair value (₹60) over the original vesting period AND additionally recognize the incremental fair value (FV immediately after modification minus FV immediately before modification = ₹54 - ₹42 = ₹12) over the remaining vesting period from the modification date (2 years)."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "Computation of Year 1 and Year 2 Employee Benefit Expense",
+                "calculation_and_table": "1. Year 1 (FY 2024-25):\n- Expected vesting employees = 500 - 40 - 60 = 400 employees\n- Cumulative Expense (Year 1) = 400 × 100 options × ₹60 × (1 / 3) = ₹8,00,000\n\n2. Incremental Fair Value on Modification (1st April 2025):\n- Incremental FV = ₹54 (FV after modification) - ₹42 (FV before modification) = ₹12 per option\n- Remaining vesting period from modification date = 2 years (FY 2025-26 and FY 2026-27)\n\n3. Year 2 (FY 2025-26):\n- Expected vesting employees = 500 - 40 - 30 - 20 = 410 employees\n- (a) Original Grant Component:\n    Cumulative Expense at end of Year 2 = 410 × 100 × ₹60 × (2 / 3) = ₹16,40,000\n    Less: Recognized in Year 1 = (₹8,00,000)\n    Year 2 Expense (Original Grant) = ₹8,40,000\n- (b) Incremental Modification Component:\n    Year 2 Expense = 410 × 100 × ₹12 × (1 / 2) = ₹2,46,000\n- Total Employee Benefit Expense for Year 2 = ₹8,40,000 + ₹2,46,000 = ₹10,86,000"
+              }
+            ],
+            "main_solution": "Employee Benefit Expense recognized in Statement of Profit and Loss (W.N. 1):\n- Year 1 (FY 2024-25): ₹8,00,000\n- Year 2 (FY 2025-26): ₹10,86,000 (comprising ₹8,40,000 for original grant + ₹2,46,000 for incremental modification fair value).",
+            "assumptions_and_alternatives": [
+              "The modification is beneficial to employees (incremental FV is positive at ₹12); the original grant-date fair value of ₹60 is never reduced to ₹54."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Ind AS 102 modification principle (original FV retained + incremental FV over remaining vesting period)",
+              "marks": 1.0
+            },
+            {
+              "step_no": 2,
+              "component": "Year 1 Expense computation (400 employees -> ₹8,00,000)",
+              "marks": 1.0
+            },
+            {
+              "step_no": 3,
+              "component": "Incremental FV (₹12) & Year 2 Original Grant Expense (410 employees -> ₹8,40,000)",
+              "marks": 1.0
+            },
+            {
+              "step_no": 4,
+              "component": "Year 2 Modification Expense (₹2,46,000) & Total Year 2 Expense (₹10,86,000)",
+              "marks": 1.0
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 0.8,
+              "working_notes_and_schedules_marks": 1.6,
+              "journal_entries_and_presentation_marks": 1.0,
+              "conclusion_and_alternatives_marks": 0.6
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Compute Year 1 expense",
+                "expected_value_or_treatment": "400 × 100 × ₹60 × 1/3 = ₹8,00,000",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Deduct 0.5 if expected leavers (60) are ignored."
+              },
+              {
+                "step": "Compute incremental fair value correctly",
+                "expected_value_or_treatment": "₹54 - ₹42 = ₹12 (NOT ₹54 - ₹60)",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Zero marks on modification if student replaces ₹60 with ₹54."
+              },
+              {
+                "step": "Compute Year 2 original & modification expense",
+                "expected_value_or_treatment": "410 employees; Orig = ₹8,40,000; Mod = ₹2,46,000 (over 2 remaining years); Total = ₹10,86,000",
+                "max_marks": 2.0,
+                "partial_credit_rule": "Deduct 0.5 if ₹12 is spread over 3 years instead of remaining 2 years."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 102 (Equity-Settled Share-Based Payment & Beneficial Modification / Repricing)"
+            ],
+            "mandatory_keywords": [
+              "Grant-Date Fair Value",
+              "Incremental Fair Value",
+              "Remaining Vesting Period",
+              "Equity-Settled",
+              "Repricing"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "Modified FV (₹54) is lower than original grant-date FV (₹60)",
+                "correct_treatment": "Still a beneficial modification because ₹54 > ₹42 (FV immediately before modification); add ₹12 incremental FV to original ₹60",
+                "penalty_if_missed": "Deduct 1.5 marks"
+              }
+            ],
+            "presentation_criteria": [
+              "Separate computation of Original Grant component and Modification component in Year 2"
+            ],
+            "common_student_errors": [
+              "Comparing ₹54 against ₹60 and concluding there is no incremental fair value",
+              "Spreading the ₹12 incremental fair value over the full 3-year vesting period instead of the remaining 2 years"
+            ]
+          }
+        },
+        {
+          "sub_part_id": "c",
+          "question_ref": "Q4(c)",
+          "marks": 4,
+          "standards_tested": [
+            "Ind AS 1",
+            "Ind AS 10"
+          ],
+          "question_text": "Narmada Precision Ltd. had a ₹50.00 crore term loan from Axis Bank maturing on 31st March 2029. On 31st March 2026, the company breached a financial covenant (debt-equity ratio), making the loan repayable on demand under the loan agreement. On 18th April 2026 (prior to the Board's approval of the FY 2025-26 financial statements on 25th May 2026), Axis Bank issued an unconditional written waiver granting a 15-month grace period during which it cannot demand repayment.\n\nRequired:\nAdvise Narmada Precision Ltd. on the classification of the ₹50.00 crore loan (Current vs. Non-Current) as on 31st March 2026 under Ind AS 1, explicitly contrasting the Ind AS 1 position with IAS 1 (IFRS) and explaining its interaction with Ind AS 10.",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 1 (Presentation of Financial Statements — Carve-out from IAS 1): Under IAS 1 (IFRS), a breach of a material long-term loan covenant on or before the reporting date requires classification as a Current Liability even if the lender grants a waiver after the reporting date but before approval of financial statements (treated as a non-adjusting event under IAS 10).",
+              "Ind AS 1 & Ind AS 10 Carve-out: India carved out this requirement. Under Ind AS 1 (and consequential carve-out in Ind AS 10), where there is a breach of a material provision of a long-term loan arrangement on or before the end of the reporting period, the liability is NOT classified as current if the lender agrees, after the reporting period and before the approval of the financial statements for issue, not to demand payment as a consequence of the breach (and provides a grace period of at least 12 months)."
+            ],
+            "working_notes": [],
+            "main_solution": "1. Applicable Provision & Carve-out:\nUnder the specific Ind AS 1 carve-out from IAS 1 (and corresponding carve-out in Ind AS 10), a post-reporting-date waiver of a long-term loan covenant breach received BEFORE the approval of financial statements for issue is treated as an adjusting event for balance sheet classification.\n\n2. Application to Case Facts:\n- Covenant breach date: 31st March 2026 (reporting date).\n- Unconditional waiver date: 18th April 2026 (before Board approval on 25th May 2026).\n- Grace period granted: 15 months (exceeds 12 months).\n\n3. Conclusion:\nNarmada Precision Ltd. shall continue to classify the ₹50.00 crore term loan as a **Non-Current Liability** in its Balance Sheet as on 31st March 2026 (with appropriate disclosure of the breach and subsequent waiver in the notes). Under IFRS (IAS 1), the same loan would have been classified as a Current Liability.",
+            "assumptions_and_alternatives": [
+              "Any regular scheduled principal installment falling due within 12 months of 31st March 2026 (if any) would still be classified as Current Maturities of Long-Term Debt under Current Financial Liabilities."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Correct statement of Ind AS 1 carve-out rule for long-term loan covenant breach waiver",
+              "marks": 1.5
+            },
+            {
+              "step_no": 2,
+              "component": "Explicit contrast with IAS 1 / IAS 10 (IFRS treatment as non-adjusting event / Current Liability)",
+              "marks": 1.0
+            },
+            {
+              "step_no": 3,
+              "component": "Application to dates (18th April 2026 < 25th May 2026; 15-month grace period) & Non-Current classification conclusion",
+              "marks": 1.5
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 1.5,
+              "working_notes_and_schedules_marks": 0.5,
+              "journal_entries_and_presentation_marks": 1.0,
+              "conclusion_and_alternatives_marks": 1.0
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Cite Ind AS 1 & Ind AS 10 carve-out",
+                "expected_value_or_treatment": "Waiver obtained before approval of financial statements prevents reclassification to Current Liability",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Zero marks if candidate classifies as Current Liability based on IFRS/IAS 1."
+              },
+              {
+                "step": "Contrast with IAS 1 (IFRS)",
+                "expected_value_or_treatment": "Under IAS 1, post-year-end waiver is a non-adjusting event requiring Current Liability classification",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Full 1.0 mark for clear IFRS contrast."
+              },
+              {
+                "step": "Apply case dates and conclude Non-Current",
+                "expected_value_or_treatment": "18th April 2026 is prior to 25th May 2026 Board approval; classify ₹50 crore as Non-Current Liability",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 0.5 if Board approval date comparison is omitted."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 1 (Carve-out from IAS 1 on Loan Covenant Breach Waiver)",
+              "Ind AS 10 (Adjusting Event Carve-out for Covenant Waiver)"
+            ],
+            "mandatory_keywords": [
+              "Ind AS 1 Carve-out",
+              "IAS 1",
+              "Ind AS 10",
+              "Before Approval of Financial Statements",
+              "Non-Current Liability",
+              "Adjusting Event"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "Applying IFRS/IAS 1 rule instead of Ind AS 1 carve-out",
+                "correct_treatment": "Classify as Non-Current Liability under Ind AS 1 carve-out (NOT Current Liability)",
+                "penalty_if_missed": "Deduct 2.5 marks"
+              }
+            ],
+            "presentation_criteria": [
+              "Crisp 3-part advisory structure: Provision & Carve-out -> Application to Dates -> Final Classification Conclusion"
+            ],
+            "common_student_errors": [
+              "Applying IAS 1 and classifying the ₹50 crore loan as a Current Liability",
+              "Forgetting to reference the Ind AS 10 consequential carve-out"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "question_no": "Q5",
+      "title": "CGU Impairment with Asset Floor (Ind AS 36), Investment Property & Fair Value (Ind AS 40 & 113), and Conceptual Framework",
+      "total_marks": 14,
+      "standards_and_chapters": [
+        "Ind AS 36",
+        "Ind AS 40",
+        "Ind AS 113",
+        "Conceptual Framework"
+      ],
+      "common_scenario": "Himalaya Logistics Ltd. operates warehousing hubs across North India and is preparing its financial statements for FY 2025-26. Advise management on the following three matters.",
+      "sub_parts": [
+        {
+          "sub_part_id": "a",
+          "question_ref": "Q5(a)",
+          "marks": 6,
+          "standards_tested": [
+            "Ind AS 36",
+            "Ind AS 2"
+          ],
+          "question_text": "Due to a shift in highway corridors, Himalaya Logistics Ltd. performed an impairment test as on 31st March 2026 on its Dehradun Warehousing Cash-Generating Unit (CGU). The carrying amounts of the CGU's assets as on 31st March 2026 are:\n- Goodwill: ₹20.00 lakhs\n- Warehouse Building: ₹60.00 lakhs\n- Plant & Machinery: ₹50.00 lakhs\n- Inventory (already measured at lower of cost and NRV under Ind AS 2): ₹30.00 lakhs\n- Total Carrying Amount of CGU: ₹160.00 lakhs\n\nThe Recoverable Amount of the CGU (including inventory) as on 31st March 2026 is estimated at ₹124.00 lakhs (Value in Use = ₹124.00 lakhs; Fair Value Less Costs of Disposal = ₹118.00 lakhs). The individual Fair Value Less Costs of Disposal (FVLCD) of the Warehouse Building is reliably determined at ₹54.00 lakhs. Individual recoverable amounts of Plant & Machinery cannot be determined.\n\nRequired:\n1. Compute the total impairment loss of the CGU as on 31st March 2026.\n2. Allocate the impairment loss across the assets of the CGU in accordance with Ind AS 36, respecting scope exclusions and individual asset floor limits, and present a summary table showing revised carrying amounts.",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 36 (Impairment of Assets): Recoverable Amount is the higher of Fair Value Less Costs of Disposal (FVLCD) and Value in Use (VIU). An impairment loss for a CGU is allocated first to reduce the carrying amount of any Goodwill allocated to the CGU, and then to the other assets of the CGU within the scope of Ind AS 36 pro-rata on the basis of their carrying amounts.",
+              "Ind AS 36 (Scope Exclusion): Inventories are outside the scope of Ind AS 36 (governed by Ind AS 2) and therefore receive Nil impairment allocation under Ind AS 36.",
+              "Ind AS 36 (Individual Asset Floor Limit): In allocating an impairment loss, an entity shall NOT reduce the carrying amount of an asset below the highest of: (i) its FVLCD (if measurable), (ii) its Value in Use (if determinable), and (iii) zero. Any unallocated excess is reallocated pro-rata to the remaining in-scope assets of the CGU."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "Computation & Step-Wise Allocation of CGU Impairment Loss (₹ in lakhs)",
+                "calculation_and_table": "1. Total Impairment Loss:\n- Carrying Amount of CGU = ₹160.00 lakhs\n- Recoverable Amount = Higher of VIU (₹124.00) and FVLCD (₹118.00) = ₹124.00 lakhs\n- Total Impairment Loss = ₹160.00 - ₹124.00 = ₹36.00 lakhs\n\n2. Step 1 — Allocation to Goodwill:\n- Impairment allocated to Goodwill = ₹20.00 lakhs (Goodwill reduced to Nil)\n- Remaining Impairment Loss = ₹36.00 - ₹20.00 = ₹16.00 lakhs\n\n3. Step 2 — Pro-rata Allocation to Remaining In-Scope Assets (Building ₹60 : P&M ₹50; Inventory ₹30 excluded under Ind AS 2):\n- Tentative allocation to Building = ₹16.00 × (60 / 110) = ₹8.73 lakhs -> Would reduce Building to ₹51.27 lakhs, which is BELOW its FVLCD floor of ₹54.00 lakhs!\n- Maximum allowable impairment on Building = ₹60.00 - ₹54.00 = ₹6.00 lakhs.\n\n4. Step 3 — Reallocation of Unallocated Excess:\n- Remaining impairment to be allocated to Plant & Machinery = ₹16.00 - ₹6.00 = ₹10.00 lakhs.\n- Revised Plant & Machinery = ₹50.00 - ₹10.00 = ₹40.00 lakhs."
+              }
+            ],
+            "main_solution": "Summary Table of Impairment Allocation as on 31st March 2026 (₹ in lakhs):\n\nAsset | Carrying Amount | Step 1 (Goodwill) | Step 2 & 3 (Pro-rata & Reallocation) | Total Impairment | Revised Carrying Amount\nGoodwill | 20.00 | (20.00) | - | (20.00) | Nil\nWarehouse Building | 60.00 | - | (6.00)* | (6.00) | 54.00\nPlant & Machinery | 50.00 | - | (10.00) | (10.00) | 40.00\nInventory (Ind AS 2 - Out of Scope) | 30.00 | - | Nil | Nil | 30.00\nTotal | 160.00 | (20.00) | (16.00) | (36.00) | 124.00\n\n*Capped at ₹6.00 lakhs so carrying amount does not fall below individual FVLCD floor of ₹54.00 lakhs.",
+            "assumptions_and_alternatives": [
+              "Goodwill impairment of ₹20.00 lakhs can never be reversed in subsequent periods under Ind AS 36."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Ind AS 36 rules (Recoverable Amount, Goodwill-first, Ind AS 2 scope exclusion, FVLCD floor)",
+              "marks": 1.5
+            },
+            {
+              "step_no": 2,
+              "component": "Total Impairment Loss (₹36.00 lakhs) & full write-off of Goodwill (₹20.00 lakhs)",
+              "marks": 1.0
+            },
+            {
+              "step_no": 3,
+              "component": "Pro-rata check triggering Building FVLCD floor (capped at ₹6.00 lakhs) & reallocation to P&M (₹10.00 lakhs)",
+              "marks": 2.0
+            },
+            {
+              "step_no": 4,
+              "component": "Summary Table with Nil allocation to Inventory & final total matching ₹124.00 lakhs",
+              "marks": 1.5
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 1.2,
+              "working_notes_and_schedules_marks": 2.4,
+              "journal_entries_and_presentation_marks": 1.5,
+              "conclusion_and_alternatives_marks": 0.9
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Determine Recoverable Amount & Total Impairment",
+                "expected_value_or_treatment": "Higher of VIU ₹124 and FVLCD ₹118 = ₹124; Impairment = ₹36.00 lakhs",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Deduct 0.5 if lower of VIU and FVLCD is used."
+              },
+              {
+                "step": "Exclude Inventory from Ind AS 36 allocation",
+                "expected_value_or_treatment": "Inventory remains ₹30.00 lakhs (Nil impairment allocated)",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Zero marks on this check if impairment is pro-rated to Inventory."
+              },
+              {
+                "step": "Apply Goodwill-first rule and Building FVLCD floor cap",
+                "expected_value_or_treatment": "Goodwill -₹20; Building tentative -₹8.73 capped at -₹6.00 (Revised ₹54.00); Excess reallocated to P&M -₹10.00 (Revised ₹40.00)",
+                "max_marks": 2.5,
+                "partial_credit_rule": "Deduct 1.5 if Building is reduced below ₹54.00 lakhs."
+              },
+              {
+                "step": "Present clean summary table totaling ₹124.00 lakhs",
+                "expected_value_or_treatment": "Goodwill Nil, Building ₹54, P&M ₹40, Inventory ₹30, Total ₹124 lakhs",
+                "max_marks": 1.0,
+                "partial_credit_rule": "0.5 for table clarity, 0.5 for exact reconciliation."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 36 (CGU Impairment Allocation Order & Individual Asset Floor)",
+              "Ind AS 36 & Ind AS 2 (Scope Exclusion of Inventory)"
+            ],
+            "mandatory_keywords": [
+              "Recoverable Amount",
+              "Value in Use",
+              "Fair Value Less Costs of Disposal",
+              "Goodwill First",
+              "Scope Exclusion",
+              "Floor Limit",
+              "Reallocation"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "Inventory of ₹30.00 lakhs in CGU",
+                "correct_treatment": "Nil impairment allocated under Ind AS 36 (governed by Ind AS 2)",
+                "penalty_if_missed": "Deduct 1.5 marks"
+              },
+              {
+                "trap_description": "Warehouse Building FVLCD of ₹54.00 lakhs",
+                "correct_treatment": "Impairment capped at ₹6.00 lakhs; excess ₹2.73 lakhs reallocated to Plant & Machinery (total ₹10.00 lakhs)",
+                "penalty_if_missed": "Deduct 1.5 marks"
+              }
+            ],
+            "presentation_criteria": [
+              "Tabular CGU impairment allocation summary showing Nil for Inventory and footnote on Building cap"
+            ],
+            "common_student_errors": [
+              "Allocating impairment loss pro-rata to Inventory",
+              "Reducing Warehouse Building to ₹51.27 lakhs below its ₹54.00 lakhs FVLCD floor",
+              "Leaving the excess ₹2.73 lakhs unallocated instead of reallocating to Plant & Machinery"
+            ]
+          }
+        },
+        {
+          "sub_part_id": "b",
+          "question_ref": "Q5(b)",
+          "marks": 4,
+          "standards_tested": [
+            "Ind AS 40",
+            "Ind AS 113"
+          ],
+          "question_text": "Himalaya Logistics Ltd. holds a commercial warehouse complex in Gurugram classified as Investment Property (Cost: ₹80.00 lakhs; Accumulated Depreciation: ₹16.00 lakhs; Carrying Amount: ₹64.00 lakhs). Management proposes switching to the Fair Value Model for subsequent measurement to improve reported net worth, citing international IFRS practice.\n\nFor fair value determination, the property can be transacted in two active markets:\n- Market A (Principal Market — 70% of transaction volume): Quoted Price = ₹100.00 lakhs; Transaction Costs = ₹4.00 lakhs; Transport/Location Adjustment Cost = ₹2.00 lakhs.\n- Market B (30% of transaction volume): Quoted Price = ₹108.00 lakhs; Transaction Costs = ₹5.00 lakhs; Transport/Location Adjustment Cost = ₹2.00 lakhs.\n\nRequired:\n1. Advise whether management can adopt the Fair Value Model under Ind AS 40 (highlighting the Ind AS 40 carve-out from IAS 40).\n2. Compute the Fair Value to be disclosed in the notes under Ind AS 113, clearly explaining the treatment of Principal vs. Most Advantageous Market and Transaction Costs vs. Transport Costs.",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Ind AS 40 (Investment Property — Carve-out from IAS 40): Unlike IAS 40 (which permits a choice between Cost Model and Fair Value Model), Ind AS 40 permits ONLY the Cost Model for subsequent measurement of Investment Property. However, entities are still required to disclose the Fair Value of Investment Property in the notes to financial statements.",
+              "Ind AS 113 (Fair Value Measurement): Fair value must be measured using the price in the Principal Market (market with the greatest volume and level of activity) whenever one exists, even if another market yields higher net proceeds (Most Advantageous Market is used ONLY in the absence of a Principal Market).",
+              "Ind AS 113 (Transaction vs. Transport Costs): Fair value is NOT adjusted for transaction costs (which are characteristics of the transaction, not the asset), whereas transport/location costs ARE deducted if location is a characteristic of the asset."
+            ],
+            "working_notes": [
+              {
+                "wn_no": "W.N. 1",
+                "title": "Market Comparison & Ind AS 113 Fair Value Computation (₹ in lakhs)",
+                "calculation_and_table": "Particulars | Market A (Principal - 70%) | Market B (30%)\nQuoted Price | 100.00 | 108.00\nLess: Transaction Costs (used only to identify Most Advantageous Market) | (4.00) | (5.00)\nLess: Transport / Location Cost | (2.00) | (2.00)\nNet Proceeds (for market comparison only) | 94.00 | 101.00\n\nSelection: Since Market A is the Principal Market (70% volume), Market A MUST be used (even though Market B has higher net proceeds of ₹101.00 lakhs).\n\nFair Value in Principal Market (Market A):\n- Quoted Price: ₹100.00 lakhs\n- Less: Transport / Location Cost: (₹2.00 lakhs)\n- Transaction Costs (₹4.00 lakhs): Nil (Ignored in Fair Value)\n- Fair Value for Ind AS 40 Note Disclosure = ₹98.00 lakhs"
+              }
+            ],
+            "main_solution": "1. Measurement Model (Ind AS 40 Carve-out):\nManagement CANNOT adopt the Fair Value Model. Under the Ind AS 40 carve-out from IAS 40, only the Cost Model is permitted; therefore, the commercial complex must continue to be carried at ₹64.00 lakhs (less ongoing depreciation) in the Balance Sheet.\n\n2. Fair Value for Mandatory Note Disclosure (Ind AS 113 — W.N. 1):\nAlthough Market B offers higher net proceeds (₹101.00 lakhs vs. ₹94.00 lakhs), Market A is the Principal Market (70% volume) and overrides the Most Advantageous Market. Deducting only the ₹2.00 lakhs transport/location cost (and excluding ₹4.00 lakhs transaction costs), the Fair Value to be disclosed in the notes is **₹98.00 lakhs**.",
+            "assumptions_and_alternatives": [
+              "Transaction costs are excluded from fair value measurement under Ind AS 113 even though they are considered when identifying the Most Advantageous Market (when no Principal Market exists)."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Ind AS 40 Carve-out: Only Cost Model permitted (reject Fair Value Model); mandatory FV disclosure",
+              "marks": 1.5
+            },
+            {
+              "step_no": 2,
+              "component": "Ind AS 113 Principal Market overrides Most Advantageous Market (select Market A)",
+              "marks": 1.0
+            },
+            {
+              "step_no": 3,
+              "component": "Correct Fair Value = ₹98.00 lakhs (deduct ₹2.00 transport cost; ignore ₹4.00 transaction cost)",
+              "marks": 1.5
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 1.5,
+              "working_notes_and_schedules_marks": 1.0,
+              "journal_entries_and_presentation_marks": 0.5,
+              "conclusion_and_alternatives_marks": 1.0
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Reject Fair Value Model citing Ind AS 40 carve-out",
+                "expected_value_or_treatment": "Carry at ₹64.00 lakhs under Cost Model; disclose Fair Value in notes",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Zero marks if Fair Value Model is permitted."
+              },
+              {
+                "step": "Select Market A (Principal Market) over Market B",
+                "expected_value_or_treatment": "Market A (70% volume) overrides Market B despite Market B having higher net proceeds (₹101 vs ₹94)",
+                "max_marks": 1.0,
+                "partial_credit_rule": "Zero marks if Market B is selected."
+              },
+              {
+                "step": "Compute Fair Value excluding transaction costs and deducting transport cost",
+                "expected_value_or_treatment": "₹100.00 - ₹2.00 = ₹98.00 lakhs (Transaction cost ₹4.00 ignored)",
+                "max_marks": 1.5,
+                "partial_credit_rule": "Deduct 0.75 if transaction cost is deducted (giving ₹94.00); deduct 0.75 if transport cost is ignored (giving ₹100.00)."
+              }
+            ],
+            "provision_references": [
+              "Ind AS 40 (Carve-out from IAS 40: Cost Model Only & Fair Value Disclosure)",
+              "Ind AS 113 (Principal Market vs. Most Advantageous Market; Transaction vs. Transport Costs)"
+            ],
+            "mandatory_keywords": [
+              "Ind AS 40 Carve-out",
+              "Cost Model Only",
+              "Principal Market",
+              "Most Advantageous Market",
+              "Transaction Costs Excluded",
+              "Transport Costs Deducted"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "Higher net proceeds in Market B (₹101 lakhs vs ₹94 lakhs)",
+                "correct_treatment": "Principal Market (Market A) always overrides Most Advantageous Market",
+                "penalty_if_missed": "Deduct 1.5 marks"
+              },
+              {
+                "trap_description": "Transaction costs of ₹4.00 lakhs in Market A",
+                "correct_treatment": "Excluded from Fair Value (Fair Value = ₹98.00 lakhs, not ₹94.00 lakhs)",
+                "penalty_if_missed": "Deduct 0.75 mark"
+              }
+            ],
+            "presentation_criteria": [
+              "Compact comparison table for Market A vs Market B",
+              "Clear separate conclusions for Balance Sheet carrying amount (₹64 lakhs) and Note disclosure (₹98 lakhs)"
+            ],
+            "common_student_errors": [
+              "Picking Market B because its net proceeds (₹101 lakhs) are higher",
+              "Deducting transaction costs (₹4 lakhs) to report Fair Value as ₹94 lakhs",
+              "Forgetting to deduct transport cost (₹2 lakhs)"
+            ]
+          }
+        },
+        {
+          "sub_part_id": "c",
+          "question_ref": "Q5(c)",
+          "marks": 4,
+          "standards_tested": [
+            "Conceptual Framework"
+          ],
+          "question_text": "During a Finance Committee meeting at Himalaya Logistics Ltd., the CFO made two proposals:\n1. 'Our internally generated goodwill of ₹25 crores is highly relevant to investors; therefore, we should recognize it as an intangible asset on our Balance Sheet.'\n2. 'To achieve maximum comparability across all companies, we should switch from historical cost to current value measurement for every single asset, even if estimates are highly subjective.'\n\nRequired:\nCritically evaluate both proposals with reference to the **Conceptual Framework for Financial Reporting under Ind AS**, specifically addressing Fundamental Qualitative Characteristics (Relevance and Faithful Representation), Measurement Uncertainty, and Enhancing Qualitative Characteristics (Comparability vs. Verifiability).",
+          "suggested_answer": {
+            "applicable_provisions": [
+              "Conceptual Framework for Financial Reporting under Ind AS: Useful financial information must possess BOTH Fundamental Qualitative Characteristics — Relevance AND Faithful Representation (complete, neutral, and free from error). Neither a faithful representation of an irrelevant phenomenon nor an unfaithful representation of a relevant phenomenon helps users make good decisions.",
+              "Conceptual Framework (Measurement Uncertainty & Recognition): High measurement uncertainty does not automatically prevent relevance, but if the level of measurement uncertainty is so high that no estimate provides a sufficiently faithful representation (as with internally generated goodwill, also prohibited by Ind AS 38), recognition is inappropriate.",
+              "Conceptual Framework (Enhancing Qualitative Characteristics): Comparability, Verifiability, Timeliness, and Understandability enhance usefulness, but they CANNOT make information useful if it is irrelevant or does not provide a faithful representation. Applying a single uniform measurement basis (such as current value) to all assets regardless of subjectivity can undermine Verifiability and Faithful Representation and does not automatically improve Comparability (making unlike things look alike reduces comparability)."
+            ],
+            "working_notes": [],
+            "main_solution": "1. Evaluation of Proposal 1 (Recognizing Internally Generated Goodwill of ₹25 crores):\n- **Invalid.** Under the Conceptual Framework, Relevance alone is insufficient for recognition; information must also provide a **Faithful Representation**.\n- Internally generated goodwill cannot be separated from the business as a whole and its cost cannot be measured reliably without extreme **measurement uncertainty**. Recognizing a subjective ₹25 crore estimate fails the faithful representation and verifiability criteria (and is expressly prohibited by Ind AS 38). Therefore, it must NOT be recognized on the Balance Sheet.\n\n2. Evaluation of Proposal 2 (Switching All Assets to Current Value Solely for Comparability):\n- **Invalid.** Comparability is an **Enhancing Qualitative Characteristic**, not a Fundamental one; enhancing characteristics cannot override Faithful Representation or Relevance.\n- Under the Conceptual Framework, **Comparability is not uniformity**: for information to be comparable, like things must look alike and different things must look different. Forcing subjective current value onto assets where historical cost better reflects how the asset contributes to future cash flows compromises **Verifiability** and **Faithful Representation**, and violates the **Cost Constraint** (benefits of reporting must justify the cost of obtaining subjective valuations).\n- Conclusion: Measurement bases should be selected per applicable Ind AS based on asset characteristics and business model, balancing Relevance, Faithful Representation, Verifiability, and Cost.",
+            "assumptions_and_alternatives": [
+              "Both proposals are evaluated strictly under the Revised Conceptual Framework for Financial Reporting under Ind AS (2020)."
+            ]
+          },
+          "marking_scheme": [
+            {
+              "step_no": 1,
+              "component": "Proposal 1: Relevance alone insufficient; Faithful Representation & Measurement Uncertainty reject internally generated goodwill",
+              "marks": 2.0
+            },
+            {
+              "step_no": 2,
+              "component": "Proposal 2: Enhancing vs Fundamental hierarchy; Comparability is not uniformity; Verifiability & Cost Constraint",
+              "marks": 2.0
+            }
+          ],
+          "marking_rubric": {
+            "weightage_breakdown": {
+              "standard_and_principle_marks": 1.5,
+              "working_notes_and_schedules_marks": 0.5,
+              "journal_entries_and_presentation_marks": 1.0,
+              "conclusion_and_alternatives_marks": 1.0
+            },
+            "mandatory_steps_for_ai_analysis": [
+              {
+                "step": "Evaluate Proposal 1 using Fundamental Qualitative Characteristics & Measurement Uncertainty",
+                "expected_value_or_treatment": "Reject recognition: Relevance requires Faithful Representation; high measurement uncertainty prevents faithful representation (aligns with Ind AS 38)",
+                "max_marks": 2.0,
+                "partial_credit_rule": "1.0 for Fundamental Characteristics link, 1.0 for Measurement Uncertainty / Ind AS 38 conclusion."
+              },
+              {
+                "step": "Evaluate Proposal 2 using Enhancing Characteristics & Comparability != Uniformity",
+                "expected_value_or_treatment": "Reject blanket current value: Enhancing characteristics cannot make unfaithful info useful; Comparability != Uniformity; impairs Verifiability and violates Cost Constraint",
+                "max_marks": 2.0,
+                "partial_credit_rule": "1.0 for Comparability vs Uniformity / Enhancing hierarchy, 1.0 for Verifiability & Cost Constraint."
+              }
+            ],
+            "provision_references": [
+              "Conceptual Framework for Financial Reporting under Ind AS (Fundamental & Enhancing Qualitative Characteristics, Measurement Uncertainty, Cost Constraint)",
+              "Ind AS 38 (Prohibition on Internally Generated Goodwill)"
+            ],
+            "mandatory_keywords": [
+              "Fundamental Qualitative Characteristics",
+              "Relevance",
+              "Faithful Representation",
+              "Measurement Uncertainty",
+              "Enhancing Qualitative Characteristics",
+              "Comparability is not Uniformity",
+              "Verifiability",
+              "Cost Constraint"
+            ],
+            "nil_item_and_trap_checks": [
+              {
+                "trap_description": "Agreeing that current value always maximizes comparability",
+                "correct_treatment": "Clarify that Comparability is NOT uniformity and cannot override Faithful Representation or Verifiability",
+                "penalty_if_missed": "Deduct 1.0 mark"
+              }
+            ],
+            "presentation_criteria": [
+              "Crisp two-part evaluation with bold headings for Proposal 1 and Proposal 2 and direct conclusions"
+            ],
+            "common_student_errors": [
+              "Citing only Ind AS 38 without linking to Conceptual Framework's Fundamental Qualitative Characteristics and Measurement Uncertainty",
+              "Confusing Comparability with Consistency or Uniformity"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

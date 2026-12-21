@@ -31,9 +31,13 @@ interface AttachmentPayload {
 interface AnalyzeRequestBody {
   subjectName?: unknown;
   questionTitle?: unknown;
+  commonScenario?: unknown;
   questionPrompt?: unknown;
   maxMarks?: unknown;
   expectedKeyPoints?: unknown;
+  suggestedAnswer?: unknown;
+  markingScheme?: unknown;
+  markingRubric?: unknown;
   mode?: unknown;
   typedAnswer?: unknown;
   attachments?: unknown;
@@ -218,6 +222,8 @@ async function startServer() {
     const body = (req.body || {}) as AnalyzeRequestBody;
     const subjectName = typeof body.subjectName === 'string' ? body.subjectName.trim().slice(0, 120) : '';
     const questionTitle = typeof body.questionTitle === 'string' ? body.questionTitle.trim().slice(0, 240) : '';
+    const commonScenario =
+      typeof body.commonScenario === 'string' ? body.commonScenario.trim().slice(0, 3000) : '';
     const questionPrompt = typeof body.questionPrompt === 'string' ? body.questionPrompt.trim().slice(0, 6000) : '';
     const rawMaxMarks = typeof body.maxMarks === 'number' ? body.maxMarks : Number(body.maxMarks);
     const maxMarks = Number.isFinite(rawMaxMarks) ? Math.min(40, Math.max(1, Math.round(rawMaxMarks))) : 8;
@@ -239,6 +245,19 @@ async function startServer() {
           .slice(0, 12)
           .map((item) => item.trim().slice(0, 600))
       : [];
+
+    const markingSchemeJson =
+      Array.isArray(body.markingScheme) && body.markingScheme.length > 0
+        ? JSON.stringify(body.markingScheme).slice(0, 3000)
+        : '';
+    const markingRubricJson =
+      body.markingRubric && typeof body.markingRubric === 'object'
+        ? JSON.stringify(body.markingRubric).slice(0, 7500)
+        : '';
+    const suggestedAnswerJson =
+      body.suggestedAnswer && typeof body.suggestedAnswer === 'object'
+        ? JSON.stringify(body.suggestedAnswer).slice(0, 7500)
+        : '';
 
     const typedAnswer =
       typeof body.typedAnswer === 'string' ? body.typedAnswer.trim().slice(0, 25000) : '';
@@ -329,21 +348,42 @@ async function startServer() {
       `Question Title: ${questionTitle}`,
       `Maximum Marks: ${maxMarks}`,
       '',
+    ];
+
+    if (commonScenario) {
+      promptLines.push('Common Case Scenario:', commonScenario, '');
+    }
+
+    promptLines.push(
       'Question:',
       questionPrompt,
       '',
       'ICAI Evaluation Key Points / Expected Hints:',
       keyPointsBlock,
       '',
-    ];
+    );
+
+    if (markingSchemeJson) {
+      promptLines.push('Structured ICAI Marking Scheme:', markingSchemeJson, '');
+    }
+    if (markingRubricJson) {
+      promptLines.push(
+        'Detailed AI Evaluation Rubric (mandatory steps, Nil-item & carve-out traps, keywords, partial credit rules):',
+        markingRubricJson,
+        '',
+      );
+    }
+    if (suggestedAnswerJson) {
+      promptLines.push('Reference Suggested Answer (for examiner calibration):', suggestedAnswerJson, '');
+    }
 
     if (mode === 'typed') {
-      promptLines.push("Student's Typed Answer (including any tables & working notes):", typedAnswer);
+      promptLines.push("Student's Typed Answer (Markdown with tables & working notes):", typedAnswer);
     } else {
       promptLines.push(
         `The student submitted their handwritten/scanned written answer as ${
           mode === 'pdf' ? 'a PDF document' : `${contentBlocks.length} page image(s)`
-        } attached above. Read every page carefully (including working notes, tables, and journal entries) and evaluate semantically against the question and key points.`,
+        } attached above. Read every page carefully (including working notes, tables, and journal entries) and evaluate semantically against the question and rubric.`,
       );
       if (typedAnswer.length > 0) {
         promptLines.push('', 'Additional typed notes from student:', typedAnswer);
@@ -356,12 +396,15 @@ async function startServer() {
     });
 
     const systemInstruction =
-      'You are an experienced ICAI CA Final examiner evaluating a student descriptive answer. ' +
-      'Award fair step marks (in 0.5 increments) based on conceptual accuracy in the student’s own words—do not penalize paraphrasing when the legal, accounting, or mathematical substance is right. ' +
-      'Verify numerical calculations, PVF/PVAF/valuation workings, journal entries, and presentation clarity. ' +
-      'If evaluating handwritten PDF/images, carefully decipher the handwriting and note any unreadable lines gently. ' +
+      'You are CA Craft — a senior ICAI CA Final examiner and craft coach evaluating a student descriptive answer. ' +
+      'Follow strict ICAI step-marking principles (in 0.5-mark increments): ' +
+      '1) Conceptual Substance Over Rote Wording: Award full credit when the student expresses the right legal, Ind AS, SA, tax, or AFM principle in their own words. ' +
+      '2) Indian Carve-outs & Trap Audits: Explicitly verify every Nil-item treatment and Indian Ind AS carve-out / statutory trap listed in the rubric (e.g., Ind AS 103 Bargain Purchase Gain via OCI to Capital Reserve vs IFRS 3 P&L; Ind AS 19 Government Bond yields; Ind AS 1 covenant waiver carve-out; Ind AS 40 Cost Model). ' +
+      '3) Consequential Step Marking: If an earlier working note has an arithmetic slip, still award consequential step marks for correct downstream methodology. ' +
+      '4) CA Craft Presentation Review: Assess structured working notes (W.N. cross-referencing), tabular clarity, balanced journal entries with narrations, currency units (₹ in lakhs/crores), and decisive final conclusions. ' +
+      '5) Handwritten PDF/Image Reading: Decipher scanned pages carefully and gently flag any illegible lines. ' +
       `Ensure the sum of rubric criterion maxMarks equals ${maxMarks}, and awardedMarks equals the sum of criterion awardedMarks (clamped to [0, ${maxMarks}]). ` +
-      'Keep feedback concise, specific, and practical for CA Final exam improvement.';
+      'Make feedback sharp, encouraging, and directly actionable for scoring 60+ exemptions in CA Final.';
 
     try {
       let interaction;

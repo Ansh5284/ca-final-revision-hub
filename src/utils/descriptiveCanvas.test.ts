@@ -1,66 +1,91 @@
-import { test } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addTableColumn,
-  addTableRow,
-  computeColumnSum,
-  computeJournalTotals,
-  countCanvasWords,
-  createHeadingBlock,
-  createParagraphBlock,
-  createTableBlock,
-  insertTextAtCursor,
-  removeTableColumn,
-  removeTableRow,
-  serializeCanvasToText,
-  updateTableCell,
-} from './descriptiveCanvas.ts';
+  advanceTableCellOnTab,
+  createBlankTable,
+  createRichTextSegment,
+  insertTableIntoSegments,
+  resizeTableColumn,
+  resizeTableRow,
+  richHtmlToMarkdown,
+  serializeAnswerPageToMarkdown,
+  splitTableColumnAtFraction,
+  splitTableRowAtFraction,
+} from './descriptiveCanvas';
 
-test('table manipulation, column auto-sum, and journal Dr/Cr balance checking work accurately', () => {
-  let journal = createTableBlock('journal', { title: 'Day 1 Journal Entry' });
-  journal = updateTableCell(journal, 0, 0, 'Cash A/c Dr.');
-  journal = updateTableCell(journal, 0, 2, '90.00');
-  journal = updateTableCell(journal, 1, 0, 'ROU Asset A/c Dr.');
-  journal = updateTableCell(journal, 1, 2, '42.23');
-  journal = addTableRow(journal);
-  journal = updateTableCell(journal, 2, 0, 'To Warehouse A/c');
-  journal = updateTableCell(journal, 2, 3, '60.00');
-  journal = updateTableCell(journal, 3, 0, 'To Lease Liability & Gain');
-  journal = updateTableCell(journal, 3, 3, '72.23');
+test('Ctrl+Drag outer box can be split edge-to-edge into columns and rows with adjustable sizes', () => {
+  let tbl = createBlankTable(1, 1);
+  assert.equal(tbl.rows.length, 1);
+  assert.equal(tbl.colWidths.length, 1);
 
-  const totals = computeJournalTotals(journal);
-  assert.equal(totals.debitTotal, 132.23);
-  assert.equal(totals.creditTotal, 132.23);
-  assert.equal(totals.isBalanced, true);
+  // Draw vertical divider at 40% from left edge -> splits into 2 columns (40% / 60%)
+  tbl = splitTableColumnAtFraction(tbl, 0.4);
+  assert.equal(tbl.colWidths.length, 2);
+  assert.ok(Math.abs(tbl.colWidths[0] - 40) < 0.5);
+  assert.ok(Math.abs(tbl.colWidths[1] - 60) < 0.5);
 
-  let tbl = createTableBlock('particulars');
-  tbl = updateTableCell(tbl, 0, 2, '₹ 1,000.50');
-  tbl = updateTableCell(tbl, 1, 2, '(200.50)');
-  assert.equal(computeColumnSum(tbl, 2), 800);
-
-  tbl = addTableColumn(tbl);
-  assert.equal(tbl.headers.length, 4);
-  tbl = removeTableColumn(tbl, 3);
-  assert.equal(tbl.headers.length, 3);
-  tbl = removeTableRow(tbl, 0);
+  // Draw horizontal divider at 50% from top edge -> splits into 2 rows
+  tbl = splitTableRowAtFraction(tbl, 0.5);
   assert.equal(tbl.rows.length, 2);
+  assert.equal(tbl.rows[0].length, 2);
+  assert.equal(tbl.rows[1].length, 2);
+
+  // Resize column width and row height
+  tbl = resizeTableColumn(tbl, 0, 10);
+  assert.ok(Math.abs(tbl.colWidths[0] - 50) < 0.5);
+  assert.ok(Math.abs(tbl.colWidths[1] - 50) < 0.5);
+
+  tbl = resizeTableRow(tbl, 0, 68);
+  assert.equal(tbl.rowHeights[0], 68);
 });
 
-test('insertTextAtCursor and serializeCanvasToText produce clean structured output', () => {
-  const inserted = insertTextAtCursor('ROU Asset = lakh', '42.23 ', 12, 12);
-  assert.equal(inserted.nextText, 'ROU Asset = 42.23 lakh');
+test('Tab navigation moves cell-by-cell and auto-appends a new row at the final cell', () => {
+  const tbl = createBlankTable(2, 2);
+  // (0,0) -> (0,1)
+  let nav = advanceTableCellOnTab(tbl, 0, 0, false);
+  assert.equal(nav.nextRow, 0);
+  assert.equal(nav.nextCol, 1);
+  assert.equal(nav.addedRow, false);
 
-  const blocks = [
-    createHeadingBlock('Working Note 1'),
-    createParagraphBlock('Lease liability is discounted at 8%.'),
-    createTableBlock('particulars', {
-      title: 'Summary',
-      initialRows: [['ROU Asset', 'WN 1', '42.23']],
-    }),
+  // (0,1) -> (1,0)
+  nav = advanceTableCellOnTab(tbl, 0, 1, false);
+  assert.equal(nav.nextRow, 1);
+  assert.equal(nav.nextCol, 0);
+  assert.equal(nav.addedRow, false);
+
+  // Last cell (1,1) -> auto-appends row 2 and focuses (2,0)
+  nav = advanceTableCellOnTab(tbl, 1, 1, false);
+  assert.equal(nav.addedRow, true);
+  assert.equal(nav.nextTable.rows.length, 3);
+  assert.equal(nav.nextRow, 2);
+  assert.equal(nav.nextCol, 0);
+
+  // Shift+Tab from (2,0) -> (1,1)
+  const back = advanceTableCellOnTab(nav.nextTable, 2, 0, true);
+  assert.equal(back.nextRow, 1);
+  assert.equal(back.nextCol, 1);
+});
+
+test('richHtmlToMarkdown & serializeAnswerPageToMarkdown output clean Markdown with bold, underline, and GFM tables', () => {
+  const md = richHtmlToMarkdown(
+    '<b>W.N. 1:</b> <u>Purchase Consideration</u><br>Deferred cash is <i>discounted</i> @ 10%.',
+  );
+  assert.equal(md, '**W.N. 1:** <u>Purchase Consideration</u>\nDeferred cash is *discounted* @ 10%.');
+
+  const tbl = createBlankTable(2, 2);
+  tbl.rows = [
+    ['Particulars', 'Amount (₹ in lakhs)'],
+    ['Immediate Cash', '400.00'],
   ];
 
-  const serialized = serializeCanvasToText(blocks);
-  assert.ok(serialized.includes('### Working Note 1'));
-  assert.ok(serialized.includes('| ROU Asset | WN 1 | 42.23 |'));
-  assert.ok(countCanvasWords(blocks) >= 10);
+  const segments = insertTableIntoSegments(
+    [createRichTextSegment('<b>Solution:</b>')],
+    tbl,
+    0,
+  );
+  const fullMd = serializeAnswerPageToMarkdown(segments);
+  assert.ok(fullMd.includes('**Solution:**'));
+  assert.ok(fullMd.includes('| Particulars | Amount (₹ in lakhs) |'));
+  assert.ok(fullMd.includes('| --- | --- |'));
+  assert.ok(fullMd.includes('| Immediate Cash | 400.00 |'));
 });

@@ -1,11 +1,13 @@
 import { DRIVE_CONFIG, SUBJECTS, hasPublicDriveConfiguration } from '../config/driveConfig';
 import type {
+  DescriptiveTestPaper,
   DriveRawItem,
   McqQuiz,
   RevisionArtifact,
   SubjectArchive,
   SubjectId,
 } from '../types/archive';
+import { parseDescriptiveTestJson } from '../utils/descriptiveEngine';
 import { normalizeDriveTreeToChapters } from '../utils/driveNormalizer';
 import { parseQuizJson } from '../utils/quizEngine';
 
@@ -192,6 +194,7 @@ export async function fetchDriveArchives(options: {
           folderId: null,
           chapters: [],
           quizFiles: [],
+          descriptiveFiles: [],
           totalArtifacts: 0,
           readiness: 'upcoming',
           source: authCtx!.mode,
@@ -200,7 +203,7 @@ export async function fetchDriveArchives(options: {
       }
 
       const rawItems = await walkSubjectFolder(folderId, authCtx!);
-      const { chapters, quizFiles } = normalizeDriveTreeToChapters(
+      const { chapters, quizFiles, descriptiveFiles } = normalizeDriveTreeToChapters(
         meta.id,
         rawItems,
         authCtx!.mode,
@@ -219,6 +222,7 @@ export async function fetchDriveArchives(options: {
         folderId,
         chapters,
         quizFiles,
+        descriptiveFiles,
         totalArtifacts,
         readiness,
         source: authCtx!.mode,
@@ -279,4 +283,53 @@ export async function fetchDriveQuizzes(
   }
 
   return quizzes.sort((a, b) => b.publishedDate.localeCompare(a.publishedDate));
+}
+
+/**
+ * Fetches and parses live Descriptive Test JSON files discovered in Google Drive Subject > Descriptive folders.
+ */
+export async function fetchDriveDescriptiveTests(
+  descriptiveArtifacts: RevisionArtifact[],
+  options: { accessToken?: string | null },
+): Promise<DescriptiveTestPaper[]> {
+  if (descriptiveArtifacts.length === 0) return [];
+  const papers: DescriptiveTestPaper[] = [];
+  const BATCH_SIZE = 6;
+
+  for (let i = 0; i < descriptiveArtifacts.length; i += BATCH_SIZE) {
+    const batch = descriptiveArtifacts.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map(async (file): Promise<DescriptiveTestPaper | null> => {
+        try {
+          const headers: Record<string, string> = {};
+          let url = `${DRIVE_API_BASE}/${encodeURIComponent(file.id)}?alt=media`;
+
+          if (options.accessToken) {
+            headers.Authorization = `Bearer ${options.accessToken}`;
+          } else if (DRIVE_CONFIG.apiKey.trim()) {
+            url += `&key=${encodeURIComponent(DRIVE_CONFIG.apiKey.trim())}`;
+          } else {
+            return null;
+          }
+
+          const res = await fetch(url, { headers });
+          if (!res.ok) return null;
+          const text = await res.text();
+          return parseDescriptiveTestJson(text, `Drive · ${file.rawFileName}`, {
+            subjectId: file.subjectId,
+            fileName: file.rawFileName,
+            fileId: file.id,
+          });
+        } catch {
+          return null;
+        }
+      }),
+    );
+
+    for (const parsed of results) {
+      if (parsed) papers.push(parsed);
+    }
+  }
+
+  return papers.sort((a, b) => b.publishedDate.localeCompare(a.publishedDate));
 }

@@ -1,4 +1,32 @@
-import type { DescriptiveQuestion } from '../types/archive';
+import type { DescriptiveQuestion, DescriptiveTestPaper } from '../types/archive';
+import { parseDescriptiveTestJson, STANDARD_MINUTES_PER_MARK } from '../utils/descriptiveEngine';
+
+export const BUNDLED_SAMPLE_DESCRIPTIVE_URL =
+  'assets/aistudio/2026-12-21_FR_Descriptive_Test_759e983b.json';
+
+export async function loadBundledSampleDescriptiveTest(): Promise<DescriptiveTestPaper | null> {
+  try {
+    const base =
+      typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+        ? import.meta.env.BASE_URL
+        : '/';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    const res = await fetch(`${normalizedBase}${BUNDLED_SAMPLE_DESCRIPTIVE_URL}`);
+    if (!res.ok) return null;
+    const text = await res.text();
+    return parseDescriptiveTestJson(
+      text,
+      'Sample Weekly Descriptive Test · 2026-12-21_FR_Descriptive_Test.json',
+      {
+        subjectId: 'fr',
+        fileName: '2026-12-21_FR_Descriptive_Test.json',
+        fileId: 'fr_desc_2026_12_21_sample',
+      },
+    );
+  } catch {
+    return null;
+  }
+}
 
 export const SEED_DESCRIPTIVE_QUESTIONS: DescriptiveQuestion[] = [
   {
@@ -6,10 +34,15 @@ export const SEED_DESCRIPTIVE_QUESTIONS: DescriptiveQuestion[] = [
     subjectId: 'fr',
     subjectName: 'Financial Reporting',
     chapter: 'Chapter 2: Leases & Right-of-Use Accounting',
-    standardRef: 'Ind AS 116 (Sale & Leaseback)',
+    standardRef: 'Ind AS 116',
+    standardsTested: ['Ind AS 116'],
+    questionNo: 'Q1',
+    questionRef: 'Q1(a)',
     marks: 8,
-    recommendedMinutes: 14,
+    recommendedMinutes: Math.round(8 * STANDARD_MINUTES_PER_MARK),
     title: 'Sale & Leaseback Below Fair Value — ROU & Gain Computation',
+    sourceTestDate: '2026-12-14',
+    sourceTestTitle: 'FR Focused Drill — Leases (Ind AS 116)',
     prompt:
       'Zenith Manufacturing Ltd. sells a warehouse (carrying amount ₹60 lakh, fair value ₹100 lakh) to Horizon Capital for ₹90 lakh and immediately leases it back for 10 years at an annual lease payment of ₹9 lakh payable at year-end. The interest rate implicit in the lease is 8% p.a. Assuming the transfer satisfies revenue recognition sale requirements, explain the accounting treatment for the below-market sale price, compute the Right-of-Use Asset and Gain on Rights Transferred, and pass the Day-1 journal entry.',
     expectedKeyPoints: [
@@ -24,11 +57,16 @@ export const SEED_DESCRIPTIVE_QUESTIONS: DescriptiveQuestion[] = [
     id: 'desc-afm-forex',
     subjectId: 'afm',
     subjectName: 'Advanced Financial Management',
-    chapter: 'Chapter 2: Foreign Exchange Exposure & Risk Management',
-    standardRef: 'Money Market Hedge vs Forward Cover',
+    chapter: 'Foreign Exchange Exposure & Risk Management',
+    standardRef: 'Forex Hedging',
+    standardsTested: ['Foreign Exchange Exposure & Risk Management'],
+    questionNo: 'Q1',
+    questionRef: 'Q1(a)',
     marks: 8,
-    recommendedMinutes: 14,
+    recommendedMinutes: Math.round(8 * STANDARD_MINUTES_PER_MARK),
     title: 'Exporter Hedging Evaluation: Forward Cover vs Money Market Hedge',
+    sourceTestDate: '2026-12-18',
+    sourceTestTitle: 'AFM Weekly Descriptive Practice — Forex',
     prompt:
       'An Indian IT exporter expects to receive USD 500,000 in 3 months. Spot USD/INR is 84.10 / 84.20 and 3-month forward is 84.65 / 84.80. Annualized 3-month interest rates are USD 4.80% / 5.20% and INR 7.20% / 8.00%. Advise the exporter on whether to lock a Forward Cover or execute a Money Market Hedge, presenting a step-by-step comparison table.',
     expectedKeyPoints: [
@@ -43,11 +81,16 @@ export const SEED_DESCRIPTIVE_QUESTIONS: DescriptiveQuestion[] = [
     id: 'desc-aud-570',
     subjectId: 'audit',
     subjectName: 'Advanced Audit',
-    chapter: 'Chapter 3: Audit Reporting, KAM & CARO 2020',
-    standardRef: 'SA 570 & SA 705',
+    chapter: 'Audit Reporting, KAM & CARO 2020',
+    standardRef: 'SA 570',
+    standardsTested: ['SA 570', 'SA 705'],
+    questionNo: 'Q1',
+    questionRef: 'Q1(a)',
     marks: 6,
-    recommendedMinutes: 11,
+    recommendedMinutes: Math.round(6 * STANDARD_MINUTES_PER_MARK),
     title: 'Material Uncertainty Related to Going Concern — Inadequate Disclosure',
+    sourceTestDate: '2026-12-17',
+    sourceTestTitle: 'Audit Weekly Descriptive Practice — Reporting',
     prompt:
       'During the statutory audit of Apex Textiles Ltd., you discover that the company has defaulted on principal repayments to consortium lenders and its net worth has eroded by 75%. Management prepares the financial statements on a going concern basis and refuses to add any footnote disclosure regarding the material uncertainty. Draft your audit reporting conclusion and explain the exact changes required in the Independent Auditor’s Report.',
     expectedKeyPoints: [
@@ -61,10 +104,15 @@ export const SEED_DESCRIPTIVE_QUESTIONS: DescriptiveQuestion[] = [
     subjectId: 'dt',
     subjectName: 'Direct Tax Laws & International Taxation',
     chapter: 'Capital Gains & Business Restructuring',
-    standardRef: 'Slump Sale Computation u/s 50B',
+    standardRef: 'Sec 50B Slump Sale',
+    standardsTested: ['Capital Gains', 'Sec 50B'],
+    questionNo: 'Q1',
+    questionRef: 'Q1(a)',
     marks: 8,
-    recommendedMinutes: 14,
+    recommendedMinutes: Math.round(8 * STANDARD_MINUTES_PER_MARK),
     title: 'Slump Sale Capital Gains & Net Worth Computation',
+    sourceTestDate: '2026-12-16',
+    sourceTestTitle: 'DT Weekly Descriptive Practice — Capital Gains',
     prompt:
       'Omega Industries Ltd. transfers its Packaging Division as a going concern on 15th October for a lump-sum consideration of ₹480 lakh (Fair Market Value computed under the prescribed valuation rules is ₹510 lakh). The division was operated for 6 years. Book assets transferred: Land ₹120 lakh (revalued upwards by ₹30 lakh two years ago), Plant & Machinery WDV as per tax block ₹145 lakh, Inventory & Debtors ₹95 lakh. Liabilities transferred: Trade Payables ₹70 lakh, Term Loan ₹50 lakh. Compute the Capital Gains chargeable to tax, clearly showing the working note for Net Worth.',
     expectedKeyPoints: [
@@ -80,10 +128,15 @@ export const SEED_DESCRIPTIVE_QUESTIONS: DescriptiveQuestion[] = [
     subjectId: 'idt',
     subjectName: 'Indirect Tax Laws (GST & Customs)',
     chapter: 'Input Tax Credit & Common Credit Reversal',
-    standardRef: 'Rule 42 Common Credit Apportionment',
+    standardRef: 'Rule 42 ITC Reversal',
+    standardsTested: ['Input Tax Credit', 'Rule 42'],
+    questionNo: 'Q1',
+    questionRef: 'Q1(a)',
     marks: 6,
-    recommendedMinutes: 11,
+    recommendedMinutes: Math.round(6 * STANDARD_MINUTES_PER_MARK),
     title: 'Monthly Common Input Tax Credit Reversal Computation',
+    sourceTestDate: '2026-12-15',
+    sourceTestTitle: 'IDT Weekly Descriptive Practice — Input Tax Credit',
     prompt:
       'Vertex Pharma Pvt. Ltd. (registered in Maharashtra) provides both taxable and exempt supplies. For March, total input tax on inputs & input services is ₹18,00,000, which includes: (i) ₹2,40,000 exclusively for exempt supplies, (ii) ₹4,60,000 exclusively for taxable supplies, (iii) ₹1,00,000 blocked credit on employee health insurance not mandated by law, and (iv) ₹1,50,000 exclusively for non-business use. Aggregate turnover for the month is ₹1,20,00,000, of which exempt turnover is ₹30,00,000. Compute the eligible net ITC and the common credit reversal amount in a structured table.',
     expectedKeyPoints: [
@@ -95,3 +148,19 @@ export const SEED_DESCRIPTIVE_QUESTIONS: DescriptiveQuestion[] = [
     ],
   },
 ];
+
+export const SEED_DESCRIPTIVE_TESTS: DescriptiveTestPaper[] = SEED_DESCRIPTIVE_QUESTIONS.map(
+  (q) => ({
+    testId: `seed_paper_${q.id}`,
+    title: q.sourceTestTitle || q.title,
+    subjectId: q.subjectId,
+    subjectName: q.subjectName,
+    publishedDate: q.sourceTestDate || '2026-12-14',
+    totalMarks: q.marks,
+    timeAllowedMinutes: Math.round(q.marks * STANDARD_MINUTES_PER_MARK),
+    totalQuestions: 1,
+    sourceLabel: 'Sample Practice Paper',
+    mode: 'date',
+    questions: [q],
+  }),
+);

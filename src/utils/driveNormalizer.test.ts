@@ -285,10 +285,11 @@ test('DT real layout: merges Clubbing of Income & Other Sources revisions into m
   assert.equal(chapters[1].allArtifacts.length, 2);
 });
 
-test('handles daily JSON quizzes safely and never crashes on empty or unstructured files', () => {
+test('handles daily JSON quizzes & descriptive tests safely and never crashes on empty or unstructured files', () => {
   assert.deepEqual(normalizeDriveTreeToChapters('dt', [], 'drive_public'), {
     chapters: [],
     quizFiles: [],
+    descriptiveFiles: [],
   });
 
   const weird: DriveRawItem[] = [
@@ -304,12 +305,20 @@ test('handles daily JSON quizzes safely and never crashes on empty or unstructur
       mimeType: 'application/json',
       pathSegments: ['Quizzes'],
     },
+    {
+      id: 'd-json',
+      name: '2026-12-21_FR_Descriptive_Test.json',
+      mimeType: 'application/json',
+      pathSegments: ['Descriptive'],
+    },
   ];
   const result = normalizeDriveTreeToChapters('dt', weird, 'drive_public');
   assert.equal(result.chapters.length, 1);
   assert.equal(result.chapters[0].sectionKind, 'general');
   assert.equal(result.quizFiles.length, 1);
+  assert.equal(result.descriptiveFiles.length, 1);
   assert.equal(classifyArtifact(weird[0]), 'other');
+  assert.equal(classifyArtifact(weird[2]), 'descriptive_json');
 });
 
 test('discovers Audio Overviews, Video Overviews, and media playback files inside chapter revision folders without splitting chapters', () => {

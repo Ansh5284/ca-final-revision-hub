@@ -26,11 +26,20 @@ import {
   hasPublicDriveConfiguration,
 } from './config/driveConfig';
 import { buildDemoArchives } from './data/seedArchive';
+import {
+  loadBundledSampleDescriptiveTest,
+  SEED_DESCRIPTIVE_TESTS,
+} from './data/seedDescriptive';
 import { loadBundledSampleQuiz, SEED_QUIZZES } from './data/seedQuizzes';
-import { fetchDriveArchives, fetchDriveQuizzes } from './services/driveService';
+import {
+  fetchDriveArchives,
+  fetchDriveDescriptiveTests,
+  fetchDriveQuizzes,
+} from './services/driveService';
 import { getAccessToken, googleSignIn, initAuth, logoutGoogle } from './services/googleAuth';
 import type {
   ChapterGroup,
+  DescriptiveTestPaper,
   McqQuiz,
   RevisionArtifact,
   SubjectArchive,
@@ -83,6 +92,9 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<AppSection>('library');
   const [archives, setArchives] = useState<SubjectArchive[]>(() => buildDemoArchives());
   const [quizzes, setQuizzes] = useState<McqQuiz[]>(SEED_QUIZZES);
+  const [descriptiveTests, setDescriptiveTests] = useState<DescriptiveTestPaper[]>(
+    SEED_DESCRIPTIVE_TESTS,
+  );
   const [selectedSubjectId, setSelectedSubjectId] = useState<SubjectId>(
     standaloneParams?.subjectId || 'fr',
   );
@@ -190,6 +202,23 @@ export default function App() {
           });
         }
       }
+
+      // Automatically load any *.json Descriptive Test files from Subject > Descriptive folders
+      const allDescriptiveArtifacts = liveArchives.flatMap((a) => a.descriptiveFiles);
+      if (allDescriptiveArtifacts.length > 0) {
+        const liveDescriptive = await fetchDriveDescriptiveTests(allDescriptiveArtifacts, {
+          accessToken,
+        });
+        if (liveDescriptive.length > 0) {
+          const liveDescSubjects = new Set(liveDescriptive.map((t) => t.subjectId));
+          setDescriptiveTests((prev) => {
+            const fallbackSamples = prev.filter(
+              (t) => t.sourceLabel.startsWith('Sample') && !liveDescSubjects.has(t.subjectId),
+            );
+            return [...liveDescriptive, ...fallbackSamples];
+          });
+        }
+      }
     } catch (err) {
       setDriveError(
         err instanceof Error
@@ -244,6 +273,16 @@ export default function App() {
         );
         if (hasLiveForSubject || prev.some((q) => q.quizId === sample.quizId)) return prev;
         return [sample, ...prev];
+      });
+    });
+    loadBundledSampleDescriptiveTest().then((sampleDesc) => {
+      if (cancelled || !sampleDesc) return;
+      setDescriptiveTests((prev) => {
+        const hasLiveForSubject = prev.some(
+          (t) => t.subjectId === sampleDesc.subjectId && !t.sourceLabel.startsWith('Sample'),
+        );
+        if (hasLiveForSubject || prev.some((t) => t.testId === sampleDesc.testId)) return prev;
+        return [sampleDesc, ...prev];
       });
     });
     return () => {
@@ -688,7 +727,12 @@ export default function App() {
           )}
 
           {activeSection === 'descriptive' && (
-            <DescriptiveLabView communityUser={communityUser} authReady={authReady} />
+            <DescriptiveLabView
+              descriptiveTests={descriptiveTests}
+              defaultSubjectId={selectedSubjectId}
+              communityUser={communityUser}
+              authReady={authReady}
+            />
           )}
 
           {activeSection === 'feedback' && <FeedbackView />}

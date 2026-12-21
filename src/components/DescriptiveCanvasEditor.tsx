@@ -1,683 +1,580 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
-  Calculator,
-  CheckCircle2,
-  Columns3,
-  Eye,
-  Heading2,
-  PenLine,
-  Pilcrow,
-  Plus,
-  Rows3,
-  Sigma,
+  Bold,
+  Check,
+  Code2,
+  Italic,
+  List,
+  Save,
+  SquareDashedMousePointer,
   Table2,
-  Trash2,
-  AlertTriangle,
+  Underline,
 } from 'lucide-react';
+import { DrawableTableBlock } from './DrawableTableBlock';
 import {
-  addTableColumn,
-  addTableRow,
-  computeColumnSum,
-  computeJournalTotals,
-  countCanvasWords,
-  createHeadingBlock,
-  createParagraphBlock,
-  createTableBlock,
-  parseNumericCell,
-  removeTableColumn,
-  removeTableRow,
-  updateTableCell,
-  type AnswerCanvasBlock,
-  type AnswerTableBlock,
-  type AnswerTableTemplate,
+  countAnswerWords,
+  createBlankTable,
+  insertTableIntoSegments,
+  normalizeSheetSegments,
+  serializeAnswerPageToMarkdown,
+  type DrawableTableSegment,
+  type RichTextSegment,
+  type SheetSegment,
 } from '../utils/descriptiveCanvas';
-import { formatExamNumber } from '../utils/descriptiveCalc';
 
-export type ActiveCanvasTarget =
-  | { kind: 'paragraph'; blockId: string; selectionStart: number | null; selectionEnd: number | null }
-  | { kind: 'heading'; blockId: string }
-  | { kind: 'cell'; blockId: string; rowIndex: number; colIndex: number };
-
-interface DescriptiveCanvasEditorProps {
-  blocks: AnswerCanvasBlock[];
-  onChangeBlocks: (next: AnswerCanvasBlock[]) => void;
-  activeTarget: ActiveCanvasTarget | null;
-  onChangeActiveTarget: (target: ActiveCanvasTarget | null) => void;
+export interface CanvasEditorHandle {
+  insertValue: (text: string) => void;
+  insertMatrixTable: (rows: string[][]) => void;
 }
 
-export const DescriptiveCanvasEditor: React.FC<DescriptiveCanvasEditorProps> = ({
-  blocks,
-  onChangeBlocks,
-  activeTarget,
-  onChangeActiveTarget,
+interface DescriptiveCanvasEditorProps {
+  segments: SheetSegment[];
+  onChange: (next: SheetSegment[]) => void;
+  onManualSave: () => void;
+  lastSavedLabel: string | null;
+  editorRef?: React.MutableRefObject<CanvasEditorHandle | null>;
+  isFullScreen?: boolean;
+}
+
+interface RichTextFlowBlockProps {
+  segment: RichTextSegment;
+  isFirst: boolean;
+  onHtmlChange: (nextHtml: string) => void;
+  onFocusBlock: (el: HTMLDivElement) => void;
+}
+
+const RichTextFlowBlock: React.FC<RichTextFlowBlockProps> = ({
+  segment,
+  isFirst,
+  onHtmlChange,
+  onFocusBlock,
 }) => {
-  const [previewMode, setPreviewMode] = useState(false);
-  const [tableMenuOpen, setTableMenuOpen] = useState(false);
-  const [customRows, setCustomRows] = useState(3);
-  const [customCols, setCustomCols] = useState(3);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const lastHtmlRef = useRef<string>(segment.html);
 
-  const wordCount = countCanvasWords(blocks);
+  // Sync external changes (like switching question/sub-part or loading from vault) cleanly without breaking cursor
+  useEffect(() => {
+    if (!ref.current) return;
+    if (ref.current.innerHTML !== segment.html && lastHtmlRef.current !== segment.html) {
+      ref.current.innerHTML = segment.html;
+      lastHtmlRef.current = segment.html;
+    }
+  }, [segment.html]);
 
-  const handleAddBlock = (block: AnswerCanvasBlock) => {
-    onChangeBlocks([...blocks, block]);
-    if (block.type === 'paragraph') {
-      onChangeActiveTarget({
-        kind: 'paragraph',
-        blockId: block.id,
-        selectionStart: 0,
-        selectionEnd: 0,
-      });
-    } else if (block.type === 'table') {
-      onChangeActiveTarget({ kind: 'cell', blockId: block.id, rowIndex: 0, colIndex: 0 });
+  useEffect(() => {
+    if (ref.current && segment.html) {
+      ref.current.innerHTML = segment.html;
+      lastHtmlRef.current = segment.html;
+    }
+    // Mount initialization only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      role="textbox"
+      aria-multiline="true"
+      aria-label={isFirst ? 'Answer writing canvas' : 'Continue writing answer'}
+      data-placeholder={
+        isFirst
+          ? 'Start writing your answer here... Use Ctrl+B (bold), Ctrl+U (underline), Ctrl+T to insert an R×C table, or hold Ctrl + Drag to draw a table box by hand.'
+          : 'Continue writing below table...'
+      }
+      onFocus={(e) => onFocusBlock(e.currentTarget)}
+      onInput={(e) => {
+        const html = e.currentTarget.innerHTML;
+        lastHtmlRef.current = html;
+        onHtmlChange(html);
+      }}
+      className="min-h-[120px] w-full outline-none text-[15px] leading-relaxed text-slate-900 empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 empty:before:pointer-events-none [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+    />
+  );
+};
+
+export const DescriptiveCanvasEditor: React.FC<DescriptiveCanvasEditorProps> = ({
+  segments,
+  onChange,
+  onManualSave,
+  lastSavedLabel,
+  editorRef,
+  isFullScreen = false,
+}) => {
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const activeTextElRef = useRef<HTMLDivElement | null>(null);
+  const activeSegmentIdxRef = useRef<number>(0);
+  const activeTableCellRef = useRef<{ tableId: string; rowIdx: number; colIdx: number } | null>(
+    null,
+  );
+
+  const [showTablePicker, setShowTablePicker] = useState(false);
+  const [tableRowsInput, setTableRowsInput] = useState(3);
+  const [tableColsInput, setTableColsInput] = useState(3);
+  const [hoverGrid, setHoverGrid] = useState<{ r: number; c: number } | null>(null);
+  const [drawBoxMode, setDrawBoxMode] = useState(false);
+  const [showMarkdownPreview, setShowMarkdownPreview] = useState(false);
+  const [copiedMd, setCopiedMd] = useState(false);
+
+  // Live Ctrl+Drag or Draw-Box-Mode rectangle state
+  const [dragBox, setDragBox] = useState<{
+    startX: number;
+    startY: number;
+    currX: number;
+    currY: number;
+  } | null>(null);
+
+  const markdown = useMemo(() => serializeAnswerPageToMarkdown(segments), [segments]);
+  const wordCount = useMemo(() => countAnswerWords(markdown), [markdown]);
+
+  const insertNewTable = useCallback(
+    (rows: number, cols: number) => {
+      const tbl = createBlankTable(rows, cols);
+      const next = insertTableIntoSegments(segments, tbl, activeSegmentIdxRef.current);
+      onChange(next);
+      setShowTablePicker(false);
+    },
+    [segments, onChange],
+  );
+
+  const insertMatrixTable = useCallback(
+    (matrix: string[][]) => {
+      if (matrix.length === 0 || matrix[0].length === 0) return;
+      const tbl = createBlankTable(matrix.length, matrix[0].length);
+      tbl.rows = matrix.map((r) => [...r]);
+      const next = insertTableIntoSegments(segments, tbl, activeSegmentIdxRef.current);
+      onChange(next);
+    },
+    [segments, onChange],
+  );
+
+  const insertValue = useCallback(
+    (text: string) => {
+      // If user last focused a table cell, insert into that table cell cleanly
+      const cellTarget = activeTableCellRef.current;
+      if (cellTarget) {
+        const tableSeg = segments.find(
+          (s): s is DrawableTableSegment => s.type === 'table' && s.id === cellTarget.tableId,
+        );
+        if (tableSeg && tableSeg.rows[cellTarget.rowIdx]) {
+          const updated: DrawableTableSegment = {
+            ...tableSeg,
+            rows: tableSeg.rows.map((r, ri) =>
+              ri === cellTarget.rowIdx
+                ? r.map((c, ci) =>
+                    ci === cellTarget.colIdx ? (c ? `${c} ${text}` : text) : c,
+                  )
+                : r,
+            ),
+          };
+          onChange(segments.map((s) => (s.id === updated.id ? updated : s)));
+          return;
+        }
+      }
+
+      // Otherwise insert at active rich text block cursor (or append to last rich_text block)
+      const textEl = activeTextElRef.current;
+      if (textEl && document.body.contains(textEl)) {
+        textEl.focus();
+        document.execCommand('insertText', false, text);
+        const idx = activeSegmentIdxRef.current;
+        const targetSeg = segments[idx];
+        if (targetSeg && targetSeg.type === 'rich_text') {
+          onChange(
+            segments.map((s, i) =>
+              i === idx ? { ...s, html: textEl.innerHTML } : s,
+            ),
+          );
+          return;
+        }
+      }
+
+      // Fallback: append to last rich_text segment
+      const lastTextIdx = [...segments].reverse().findIndex((s) => s.type === 'rich_text');
+      if (lastTextIdx >= 0) {
+        const realIdx = segments.length - 1 - lastTextIdx;
+        const seg = segments[realIdx] as RichTextSegment;
+        const sep = seg.html.trim() ? ' ' : '';
+        onChange(
+          segments.map((s, i) =>
+            i === realIdx ? { ...seg, html: `${seg.html}${sep}${text}` } : s,
+          ),
+        );
+      }
+    },
+    [segments, onChange],
+  );
+
+  // Expose imperative handle for Calculator / Saved Variables insertion
+  useEffect(() => {
+    if (!editorRef) return;
+    editorRef.current = { insertValue, insertMatrixTable };
+    return () => {
+      editorRef.current = null;
+    };
+  }, [editorRef, insertValue, insertMatrixTable]);
+
+  // Ctrl+T opens quick R×C table creator; Ctrl+S triggers manual save
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 't') {
+          e.preventDefault();
+          setShowTablePicker((prev) => !prev);
+        } else if (key === 's') {
+          e.preventDefault();
+          onManualSave();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onManualSave]);
+
+  const applyFormatCommand = (cmd: 'bold' | 'italic' | 'underline' | 'insertUnorderedList') => {
+    const el = activeTextElRef.current;
+    if (el) {
+      el.focus();
+      document.execCommand(cmd, false);
+      const idx = activeSegmentIdxRef.current;
+      const seg = segments[idx];
+      if (seg && seg.type === 'rich_text') {
+        onChange(segments.map((s, i) => (i === idx ? { ...seg, html: el.innerHTML } : s)));
+      }
     }
   };
 
-  const handleInsertTemplateTable = (template: AnswerTableTemplate) => {
-    const tbl =
-      template === 'custom'
-        ? createTableBlock('custom', { cols: customCols, rows: customRows })
-        : createTableBlock(template);
-    handleAddBlock(tbl);
-    setTableMenuOpen(false);
+  // Freehand Ctrl + Drag (or Draw Box mode) creates an outer 1x1 box right on the sheet
+  const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.ctrlKey && !drawBoxMode) return;
+    if ((e.target as HTMLElement).closest('button, input')) return;
+    const rect = sheetRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    e.preventDefault();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    setDragBox({ startX: x, startY: y, currX: x, currY: y });
   };
 
-  const handleMoveBlock = (index: number, delta: -1 | 1) => {
-    const targetIdx = index + delta;
-    if (targetIdx < 0 || targetIdx >= blocks.length) return;
-    const copy = [...blocks];
-    const [moved] = copy.splice(index, 1);
-    copy.splice(targetIdx, 0, moved);
-    onChangeBlocks(copy);
-  };
+  useEffect(() => {
+    if (!dragBox) return;
+    const onMove = (e: PointerEvent) => {
+      const rect = sheetRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setDragBox((prev) =>
+        prev
+          ? {
+              ...prev,
+              currX: Math.max(0, Math.min(rect.width, e.clientX - rect.left)),
+              currY: Math.max(0, Math.min(rect.height, e.clientY - rect.top)),
+            }
+          : prev,
+      );
+    };
+    const onUp = () => {
+      const width = Math.abs(dragBox.currX - dragBox.startX);
+      const height = Math.abs(dragBox.currY - dragBox.startY);
+      if (width > 36 && height > 24) {
+        // Create clean 1x1 outer rectangle box so the user can slice rows/columns edge-to-edge by hand!
+        const boxTable = createBlankTable(1, 1);
+        boxTable.rowHeights = [Math.min(180, Math.max(56, Math.round(height)))];
+        onChange(insertTableIntoSegments(segments, boxTable, activeSegmentIdxRef.current));
+        setDrawBoxMode(false);
+      }
+      setDragBox(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [dragBox, onChange, segments]);
 
-  const handleDeleteBlock = (blockId: string) => {
-    if (blocks.length <= 1) return;
-    onChangeBlocks(blocks.filter((b) => b.id !== blockId));
-    if (activeTarget?.blockId === blockId) {
-      onChangeActiveTarget(null);
-    }
-  };
-
-  const handleUpdateBlock = (blockId: string, updater: (b: AnswerCanvasBlock) => AnswerCanvasBlock) => {
-    onChangeBlocks(blocks.map((b) => (b.id === blockId ? updater(b) : b)));
-  };
-
-  const handleAutoSumTable = (table: AnswerTableBlock) => {
-    const totalRow = table.headers.map((_, colIdx) => {
-      if (colIdx === 0) return 'Total';
-      const hasAnyNumeric = table.rows.some((r) => {
-        const first = (r[0] || '').trim().toLowerCase();
-        if (first.startsWith('total')) return false;
-        return parseNumericCell(r[colIdx] || '') !== null;
-      });
-      if (!hasAnyNumeric) return '';
-      return formatExamNumber(computeColumnSum(table, colIdx), 2);
-    });
-
-    const existingTotalIdx = table.rows.findIndex((r) =>
-      (r[0] || '').trim().toLowerCase().startsWith('total'),
-    );
-
-    const nextRows =
-      existingTotalIdx >= 0
-        ? table.rows.map((r, idx) => (idx === existingTotalIdx ? totalRow : r))
-        : [...table.rows, totalRow];
-
-    handleUpdateBlock(table.id, () => ({ ...table, rows: nextRows }));
+  const handleDeleteSegment = (id: string) => {
+    const remaining = segments.filter((s) => s.id !== id);
+    onChange(normalizeSheetSegments(remaining));
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-      {/* Canvas Presentation Toolbar */}
-      <div className="px-3.5 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-col bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+      {/* Slim Single-Line Writing & Table Toolbar */}
+      <div className="relative flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-200">
+        <div className="flex items-center gap-1 flex-wrap">
           <button
             type="button"
-            onClick={() => handleAddBlock(createHeadingBlock('Working Note'))}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 whitespace-nowrap cursor-pointer"
+            title="Bold (Ctrl+B)"
+            aria-label="Bold"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              applyFormatCommand('bold');
+            }}
+            className="p-1.5 rounded-md text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
           >
-            <Heading2 className="w-3.5 h-3.5 text-slate-500" />
-            + Heading
+            <Bold className="w-4 h-4" />
           </button>
           <button
             type="button"
-            onClick={() => handleAddBlock(createParagraphBlock(''))}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 whitespace-nowrap cursor-pointer"
+            title="Italic (Ctrl+I)"
+            aria-label="Italic"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              applyFormatCommand('italic');
+            }}
+            className="p-1.5 rounded-md text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
           >
-            <Pilcrow className="w-3.5 h-3.5 text-slate-500" />
-            + Paragraph
+            <Italic className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            title="Underline (Ctrl+U)"
+            aria-label="Underline"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              applyFormatCommand('underline');
+            }}
+            className="p-1.5 rounded-md text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+          >
+            <Underline className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            title="Bullet List"
+            aria-label="Bullet list"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              applyFormatCommand('insertUnorderedList');
+            }}
+            className="p-1.5 rounded-md text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+          >
+            <List className="w-4 h-4" />
           </button>
 
-          {/* Table Inserter Dropdown */}
+          <span className="w-px h-4 bg-slate-300 mx-1" aria-hidden="true" />
+
+          {/* R x C Table Creator (Ctrl+T) */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => setTableMenuOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-800 whitespace-nowrap cursor-pointer"
+              onClick={() => setShowTablePicker((prev) => !prev)}
+              className={`px-2.5 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                showTablePicker
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-700 hover:bg-slate-200'
+              }`}
             >
               <Table2 className="w-3.5 h-3.5" />
-              + Insert Table
+              Table
+              <span className="text-[10px] opacity-60 hidden sm:inline">Ctrl+T</span>
             </button>
 
-            {tableMenuOpen && (
-              <div className="absolute left-0 top-full mt-1.5 w-64 rounded-xl border border-slate-200 bg-white shadow-lg p-2 z-30 space-y-1">
-                <button
-                  type="button"
-                  onClick={() => handleInsertTemplateTable('particulars')}
-                  className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 text-xs cursor-pointer"
-                >
-                  <div className="font-semibold text-slate-900">Particulars & Amount</div>
-                  <div className="text-slate-500">Standard computation / statement table</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleInsertTemplateTable('journal')}
-                  className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 text-xs cursor-pointer"
-                >
-                  <div className="font-semibold text-slate-900">Journal Entries (Dr / Cr)</div>
-                  <div className="text-slate-500">With live Debit = Credit balance check</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleInsertTemplateTable('schedule')}
-                  className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 text-xs cursor-pointer"
-                >
-                  <div className="font-semibold text-slate-900">PV / Cash Flow Schedule</div>
-                  <div className="text-slate-500">Year · Cash Flow · PVF · Present Value</div>
-                </button>
+            {showTablePicker && (
+              <div
+                data-testid="table-picker-popover"
+                className="absolute left-0 top-full mt-1.5 z-40 w-60 p-3 bg-white border border-slate-200 rounded-xl shadow-xl space-y-2.5"
+              >
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
+                  <span>Insert Table</span>
+                  <span className="font-mono text-sky-700">
+                    {hoverGrid
+                      ? `${hoverGrid.r} × ${hoverGrid.c}`
+                      : `${tableRowsInput} × ${tableColsInput}`}
+                  </span>
+                </div>
 
-                <div className="border-t border-slate-100 pt-2 px-2 pb-1 space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-600">Custom Table</div>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="number"
-                      min={2}
-                      max={15}
-                      value={customRows}
-                      onChange={(e) => setCustomRows(Math.max(2, Math.min(15, Number(e.target.value) || 2)))}
-                      aria-label="Custom table rows"
-                      className="w-14 px-2 py-1 text-xs font-mono border border-slate-300 rounded"
-                    />
-                    <span className="text-xs text-slate-500">rows ×</span>
-                    <input
-                      type="number"
-                      min={2}
-                      max={8}
-                      value={customCols}
-                      onChange={(e) => setCustomCols(Math.max(2, Math.min(8, Number(e.target.value) || 2)))}
-                      aria-label="Custom table columns"
-                      className="w-14 px-2 py-1 text-xs font-mono border border-slate-300 rounded"
-                    />
-                    <span className="text-xs text-slate-500">cols</span>
-                    <button
-                      type="button"
-                      onClick={() => handleInsertTemplateTable('custom')}
-                      className="ml-auto px-2 py-1 rounded bg-slate-900 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Add
-                    </button>
-                  </div>
+                {/* Interactive 6×6 Quick Grid Picker */}
+                <div
+                  className="grid grid-cols-6 gap-1"
+                  onMouseLeave={() => setHoverGrid(null)}
+                >
+                  {Array.from({ length: 6 }).map((_, rIdx) =>
+                    Array.from({ length: 6 }).map((__, cIdx) => {
+                      const r = rIdx + 1;
+                      const c = cIdx + 1;
+                      const active = hoverGrid ? r <= hoverGrid.r && c <= hoverGrid.c : false;
+                      return (
+                        <button
+                          key={`${r}-${c}`}
+                          type="button"
+                          aria-label={`Insert ${r} by ${c} table`}
+                          onMouseEnter={() => setHoverGrid({ r, c })}
+                          onClick={() => insertNewTable(r, c)}
+                          className={`h-5 rounded-xs border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-sky-500 border-sky-600'
+                              : 'bg-slate-50 border-slate-200 hover:border-sky-400'
+                          }`}
+                        />
+                      );
+                    }),
+                  )}
+                </div>
+
+                {/* Custom R x C Input */}
+                <div className="flex items-center gap-1.5 pt-1 border-t border-slate-100">
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    aria-label="Rows"
+                    value={tableRowsInput}
+                    onChange={(e) => setTableRowsInput(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-14 px-2 py-1 text-xs font-mono border border-slate-200 rounded"
+                  />
+                  <span className="text-xs text-slate-400">×</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    aria-label="Columns"
+                    value={tableColsInput}
+                    onChange={(e) => setTableColsInput(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-14 px-2 py-1 text-xs font-mono border border-slate-200 rounded"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => insertNewTable(tableRowsInput, tableColsInput)}
+                    className="flex-1 py-1 text-xs font-semibold bg-slate-900 text-white rounded hover:bg-slate-800 cursor-pointer"
+                  >
+                    Add
+                  </button>
                 </div>
               </div>
             )}
           </div>
+
+          {/* Hand-Draw Table Box Mode (or Hold Ctrl + Drag) */}
+          <button
+            type="button"
+            onClick={() => setDrawBoxMode((d) => !d)}
+            title="Draw a rectangle box by hand (or hold Ctrl + Drag anywhere on sheet), then draw column/row lines across its edges"
+            className={`px-2.5 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              drawBoxMode
+                ? 'bg-sky-600 text-white'
+                : 'text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <SquareDashedMousePointer className="w-3.5 h-3.5" />
+            {drawBoxMode ? 'Drag on Sheet to Draw Box' : 'Draw Table (Ctrl+Drag)'}
+          </button>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs font-mono tabular-nums text-slate-500">
-            {wordCount} {wordCount === 1 ? 'word' : 'words'}
-          </span>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
-            <button
-              type="button"
-              onClick={() => setPreviewMode(false)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md cursor-pointer ${
-                !previewMode ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <PenLine className="w-3 h-3" />
-              Edit
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreviewMode(true)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md cursor-pointer ${
-                previewMode ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Eye className="w-3 h-3" />
-              Preview
-            </button>
-          </div>
+        {/* Right Side: Markdown Toggle + Word Count + Manual Save */}
+        <div className="flex items-center gap-2 text-xs text-slate-500">
+          <span className="font-mono tabular-nums hidden sm:inline">{wordCount} words</span>
+          {lastSavedLabel && (
+            <span className="text-[11px] text-emerald-700 hidden md:inline">
+              {lastSavedLabel}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowMarkdownPreview((m) => !m)}
+            className={`px-2 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 transition-colors cursor-pointer ${
+              showMarkdownPreview
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            <Code2 className="w-3.5 h-3.5" />
+            MD
+          </button>
+          <button
+            type="button"
+            onClick={onManualSave}
+            className="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 rounded-md inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            Save
+          </button>
         </div>
       </div>
 
-      {/* Canvas Workspace */}
-      {previewMode ? (
-        <div className="p-5 space-y-4 bg-white min-h-[340px]">
-          {blocks.map((block) => {
-            if (block.type === 'heading') {
-              if (!block.text.trim()) return null;
-              return (
-                <h4
-                  key={block.id}
-                  className="text-sm font-bold text-slate-900 border-b border-slate-200 pb-1"
-                >
-                  {block.text}
-                </h4>
-              );
-            }
-            if (block.type === 'paragraph') {
-              if (!block.text.trim()) return null;
-              return (
-                <p
-                  key={block.id}
-                  className="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap"
-                >
-                  {block.text}
-                </p>
-              );
-            }
-            const nonEmptyRows = block.rows.filter((r) => r.some((c) => c.trim().length > 0));
-            return (
-              <div key={block.id} className="space-y-1.5">
-                {block.title.trim() && (
-                  <div className="text-xs font-bold text-slate-800">{block.title}</div>
-                )}
-                <div className="overflow-x-auto border border-slate-300 rounded-lg">
-                  <table className="w-full text-xs border-collapse">
-                    <thead className="bg-slate-100 text-slate-800">
-                      <tr>
-                        {block.headers.map((h, i) => (
-                          <th
-                            key={i}
-                            className={`px-3 py-2 border-b border-slate-300 font-semibold ${
-                              block.alignments[i] === 'right' ? 'text-right' : 'text-left'
-                            }`}
-                          >
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {nonEmptyRows.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={block.headers.length}
-                            className="px-3 py-3 text-slate-400 text-center italic"
-                          >
-                            Empty table
-                          </td>
-                        </tr>
-                      ) : (
-                        nonEmptyRows.map((row, rIdx) => {
-                          const isTotal = (row[0] || '').trim().toLowerCase().startsWith('total');
-                          return (
-                            <tr
-                              key={rIdx}
-                              className={isTotal ? 'bg-slate-50 font-bold text-slate-900' : ''}
-                            >
-                              {row.map((cell, cIdx) => (
-                                <td
-                                  key={cIdx}
-                                  className={`px-3 py-2 ${
-                                    block.alignments[cIdx] === 'right'
-                                      ? 'text-right font-mono tabular-nums'
-                                      : 'text-left'
-                                  }`}
-                                >
-                                  {cell || '—'}
-                                </td>
-                              ))}
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="p-4 space-y-3 bg-slate-50/40 min-h-[340px]">
-          {blocks.map((block, index) => {
-            const isBlockFocused = activeTarget?.blockId === block.id;
-            return (
-              <div
-                key={block.id}
-                className={`rounded-xl border bg-white transition-colors ${
-                  isBlockFocused ? 'border-indigo-300 ring-1 ring-indigo-100' : 'border-slate-200'
-                }`}
-              >
-                {/* Block Mini Header */}
-                <div className="px-3 py-1.5 border-b border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                  <span className="font-semibold uppercase tracking-wider">
-                    {block.type === 'heading'
-                      ? 'Section Heading'
-                      : block.type === 'paragraph'
-                        ? 'Paragraph / Explanation'
-                        : `Table · ${
-                            block.template === 'journal'
-                              ? 'Journal Entry'
-                              : block.template === 'schedule'
-                                ? 'PV Schedule'
-                                : block.template === 'particulars'
-                                  ? 'Computation'
-                                  : 'Custom'
-                          }`}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {isBlockFocused && (
-                      <span className="text-[11px] font-medium text-indigo-700 mr-1.5 inline-flex items-center gap-1">
-                        <Calculator className="w-3 h-3" />
-                        Insert target
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      disabled={index === 0}
-                      onClick={() => handleMoveBlock(index, -1)}
-                      aria-label="Move block up"
-                      className="p-1 rounded hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === blocks.length - 1}
-                      onClick={() => handleMoveBlock(index, 1)}
-                      aria-label="Move block down"
-                      className="p-1 rounded hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={blocks.length <= 1}
-                      onClick={() => handleDeleteBlock(block.id)}
-                      aria-label="Remove block"
-                      className="p-1 rounded hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Block Content */}
-                {block.type === 'heading' && (
-                  <div className="p-2.5">
-                    <input
-                      type="text"
-                      value={block.text}
-                      onFocus={() => onChangeActiveTarget({ kind: 'heading', blockId: block.id })}
-                      onChange={(e) =>
-                        handleUpdateBlock(block.id, () => ({ ...block, text: e.target.value }))
-                      }
-                      placeholder="e.g., Working Note 1: Computation of ROU Asset & Gain"
-                      className="w-full text-sm font-bold text-slate-900 px-2 py-1 rounded border border-transparent focus:border-slate-300 focus:outline-none"
-                    />
-                  </div>
-                )}
-
-                {block.type === 'paragraph' && (
-                  <div className="p-2.5">
-                    <textarea
-                      rows={4}
-                      value={block.text}
-                      onFocus={(e) =>
-                        onChangeActiveTarget({
-                          kind: 'paragraph',
-                          blockId: block.id,
-                          selectionStart: e.currentTarget.selectionStart,
-                          selectionEnd: e.currentTarget.selectionEnd,
-                        })
-                      }
-                      onSelect={(e) =>
-                        onChangeActiveTarget({
-                          kind: 'paragraph',
-                          blockId: block.id,
-                          selectionStart: e.currentTarget.selectionStart,
-                          selectionEnd: e.currentTarget.selectionEnd,
-                        })
-                      }
-                      onKeyUp={(e) =>
-                        onChangeActiveTarget({
-                          kind: 'paragraph',
-                          blockId: block.id,
-                          selectionStart: e.currentTarget.selectionStart,
-                          selectionEnd: e.currentTarget.selectionEnd,
-                        })
-                      }
-                      onChange={(e) => {
-                        const target = e.currentTarget;
-                        handleUpdateBlock(block.id, () => ({ ...block, text: target.value }));
-                        onChangeActiveTarget({
-                          kind: 'paragraph',
-                          blockId: block.id,
-                          selectionStart: target.selectionStart,
-                          selectionEnd: target.selectionEnd,
-                        });
-                      }}
-                      placeholder="State the applicable principle, apply facts of the case, and write your conclusion clearly. Click any Saved Variable on the right to insert calculated figures at your cursor."
-                      className="w-full text-sm text-slate-800 leading-relaxed px-2 py-1.5 rounded border border-transparent focus:border-slate-200 focus:outline-none resize-y"
-                    />
-                  </div>
-                )}
-
-                {block.type === 'table' && (
-                  <div className="p-3 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <input
-                        type="text"
-                        value={block.title}
-                        onChange={(e) =>
-                          handleUpdateBlock(block.id, () => ({ ...block, title: e.target.value }))
-                        }
-                        placeholder="Table title"
-                        className="flex-1 min-w-[160px] text-xs font-bold text-slate-900 px-2 py-1 rounded border border-slate-200 focus:border-indigo-400 focus:outline-none"
-                      />
-                      <div className="flex flex-wrap items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateBlock(block.id, () => addTableRow(block))}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                        >
-                          <Rows3 className="w-3 h-3" />
-                          + Row
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateBlock(block.id, () => addTableColumn(block))}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                        >
-                          <Columns3 className="w-3 h-3" />
-                          + Col
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleAutoSumTable(block)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-[11px] font-semibold text-indigo-800 cursor-pointer"
-                        >
-                          <Sigma className="w-3 h-3" />
-                          Auto-Sum
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Journal Entry Live Balance Strip */}
-                    {block.template === 'journal' && (() => {
-                      const totals = computeJournalTotals(block);
-                      return (
-                        <div
-                          className={`flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs border ${
-                            totals.isBalanced
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                              : 'bg-amber-50 border-amber-200 text-amber-900'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 font-semibold">
-                            {totals.isBalanced ? (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                            )}
-                            {totals.isBalanced
-                              ? 'Journal Entry Balanced'
-                              : `Out of balance by ${formatExamNumber(Math.abs(totals.difference), 2)}`}
-                          </div>
-                          <div className="font-mono tabular-nums text-[11px]">
-                            Dr: {formatExamNumber(totals.debitTotal, 2)} · Cr:{' '}
-                            {formatExamNumber(totals.creditTotal, 2)}
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                      <table className="w-full table-fixed text-xs border-collapse">
-                        <thead className="bg-slate-100">
-                          <tr>
-                            {block.headers.map((header, colIdx) => {
-                              const headerLower = header.trim().toLowerCase();
-                              const colWidthClass =
-                                block.template === 'journal'
-                                  ? colIdx === 0
-                                    ? 'w-[50%]'
-                                    : headerLower.includes('l.f')
-                                      ? 'w-[12%]'
-                                      : 'w-[17%]'
-                                  : colIdx === 0
-                                    ? 'w-[48%]'
-                                    : '';
-                              return (
-                                <th
-                                  key={colIdx}
-                                  className={`p-1.5 border-b border-r last:border-r-0 border-slate-200 ${colWidthClass}`}
-                                >
-                                  <div className="flex items-center gap-1 min-w-0">
-                                    <input
-                                      type="text"
-                                      size={1}
-                                      value={header}
-                                      onChange={(e) =>
-                                        handleUpdateBlock(block.id, () => ({
-                                          ...block,
-                                          headers: block.headers.map((h, i) =>
-                                            i === colIdx ? e.target.value : h,
-                                          ),
-                                        }))
-                                      }
-                                      className={`w-full min-w-0 bg-transparent font-semibold text-slate-800 focus:outline-none ${
-                                        block.alignments[colIdx] === 'right'
-                                          ? 'text-right'
-                                          : 'text-left'
-                                      }`}
-                                    />
-                                    {block.headers.length > 2 && colIdx > 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleUpdateBlock(block.id, () =>
-                                            removeTableColumn(block, colIdx),
-                                          )
-                                        }
-                                        title="Remove column"
-                                        className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                                      >
-                                        ×
-                                      </button>
-                                    )}
-                                  </div>
-                                </th>
-                              );
-                            })}
-                            <th className="w-7 border-b border-slate-200" />
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200">
-                          {block.rows.map((row, rowIdx) => (
-                            <tr key={rowIdx} className="hover:bg-slate-50/60">
-                              {row.map((cell, colIdx) => {
-                                const isCellActive =
-                                  activeTarget?.kind === 'cell' &&
-                                  activeTarget.blockId === block.id &&
-                                  activeTarget.rowIndex === rowIdx &&
-                                  activeTarget.colIndex === colIdx;
-                                return (
-                                  <td
-                                    key={colIdx}
-                                    className={`p-1 border-r border-slate-200 ${
-                                      isCellActive ? 'bg-indigo-50/70' : ''
-                                    }`}
-                                  >
-                                    <input
-                                      type="text"
-                                      size={1}
-                                      value={cell}
-                                      onFocus={() =>
-                                        onChangeActiveTarget({
-                                          kind: 'cell',
-                                          blockId: block.id,
-                                          rowIndex: rowIdx,
-                                          colIndex: colIdx,
-                                        })
-                                      }
-                                      onChange={(e) =>
-                                        handleUpdateBlock(block.id, () =>
-                                          updateTableCell(block, rowIdx, colIdx, e.target.value),
-                                        )
-                                      }
-                                      placeholder={colIdx === 0 ? 'Particulars' : '0.00'}
-                                      className={`w-full min-w-0 px-1.5 py-1 bg-transparent text-xs text-slate-900 focus:outline-none ${
-                                        block.alignments[colIdx] === 'right'
-                                          ? 'text-right font-mono tabular-nums'
-                                          : 'text-left'
-                                      }`}
-                                    />
-                                  </td>
-                                );
-                              })}
-                              <td className="p-1 text-center">
-                                {block.rows.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleUpdateBlock(block.id, () =>
-                                        removeTableRow(block, rowIdx),
-                                      )
-                                    }
-                                    aria-label="Remove row"
-                                    className="text-slate-400 hover:text-rose-600 text-xs cursor-pointer"
-                                  >
-                                    ×
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+      {/* Main Writing & Drawing Paper Surface */}
+      {showMarkdownPreview ? (
+        <div className="p-5 bg-slate-950 text-slate-100 min-h-[420px] space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-400">
+              Generated Markdown (sent to CA Craft AI Examiner)
+            </span>
             <button
               type="button"
-              onClick={() => handleAddBlock(createParagraphBlock(''))}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+              onClick={() => {
+                navigator.clipboard?.writeText(markdown).catch(() => {});
+                setCopiedMd(true);
+                setTimeout(() => setCopiedMd(false), 1600);
+              }}
+              className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-100 rounded inline-flex items-center gap-1 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Add another paragraph
+              {copiedMd ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : null}
+              {copiedMd ? 'Copied' : 'Copy Markdown'}
             </button>
+          </div>
+          <pre
+            data-testid="markdown-preview-output"
+            className="text-xs font-mono leading-relaxed whitespace-pre-wrap break-words text-slate-200"
+          >
+            {markdown || '(Empty answer sheet — start writing or draw a table.)'}
+          </pre>
+        </div>
+      ) : (
+        <div
+          ref={sheetRef}
+          onPointerDown={handleSheetPointerDown}
+          className={`relative px-5 sm:px-8 py-6 bg-white ${
+            isFullScreen ? 'min-h-[calc(100vh-260px)]' : 'min-h-[440px]'
+          } ${drawBoxMode ? 'cursor-crosshair select-none bg-sky-50/20' : ''}`}
+        >
+          {/* Live Drawn Box Outline Preview */}
+          {dragBox && (
+            <div
+              style={{
+                left: `${Math.min(dragBox.startX, dragBox.currX)}px`,
+                top: `${Math.min(dragBox.startY, dragBox.currY)}px`,
+                width: `${Math.abs(dragBox.currX - dragBox.startX)}px`,
+                height: `${Math.abs(dragBox.currY - dragBox.startY)}px`,
+              }}
+              className="pointer-events-none absolute z-30 border-2 border-dashed border-sky-600 bg-sky-100/20 rounded-xs"
+            />
+          )}
+
+          <div className="max-w-4xl mx-auto space-y-2">
+            {segments.map((seg, idx) =>
+              seg.type === 'rich_text' ? (
+                <RichTextFlowBlock
+                  key={seg.id}
+                  segment={seg}
+                  isFirst={idx === 0}
+                  onFocusBlock={(el) => {
+                    activeTextElRef.current = el;
+                    activeSegmentIdxRef.current = idx;
+                    activeTableCellRef.current = null;
+                  }}
+                  onHtmlChange={(nextHtml) => {
+                    onChange(
+                      segments.map((s) =>
+                        s.id === seg.id ? { ...seg, html: nextHtml } : s,
+                      ),
+                    );
+                  }}
+                />
+              ) : (
+                <DrawableTableBlock
+                  key={seg.id}
+                  table={seg}
+                  onFocusCell={(meta) => {
+                    activeSegmentIdxRef.current = idx;
+                    activeTableCellRef.current = meta;
+                  }}
+                  onChange={(nextTbl) => {
+                    onChange(segments.map((s) => (s.id === seg.id ? nextTbl : s)));
+                  }}
+                  onDelete={() => handleDeleteSegment(seg.id)}
+                />
+              ),
+            )}
           </div>
         </div>
       )}

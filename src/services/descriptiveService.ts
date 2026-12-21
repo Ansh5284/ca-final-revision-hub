@@ -225,9 +225,13 @@ export async function analyzeDescriptiveAnswerWithGemini(params: {
     body: JSON.stringify({
       subjectName: params.question.subjectName,
       questionTitle: params.question.title,
+      commonScenario: params.question.commonScenario || '',
       questionPrompt: params.question.prompt,
       maxMarks: params.question.marks,
       expectedKeyPoints: params.question.expectedKeyPoints,
+      suggestedAnswer: params.question.suggestedAnswer,
+      markingScheme: params.question.markingScheme,
+      markingRubric: params.question.markingRubric,
       mode: params.mode,
       typedAnswer: params.typedAnswer?.trim() || '',
       attachments:

@@ -34,6 +34,8 @@ const AUDIO_WRAPPER_REGEX =
 const VIDEO_WRAPPER_REGEX =
   /^(?:video(?:\s*(?:overviews?|lectures?|revisions?|summaries?|explainers?|files?|clips?))?|media(?:\s*files?)?|recordings?)$/i;
 const QUIZ_WRAPPER_REGEX = /^(?:quiz|quizzes|mcq|mcqs|pop\s*quiz|daily\s*quiz|weekly\s*quiz)$/i;
+const DESCRIPTIVE_WRAPPER_REGEX =
+  /^(?:descriptive|descriptive\s*(?:tests?|answers?|papers?|questions?)|subjective|written\s*tests?)$/i;
 
 const AUDIO_EXT_REGEX = /\.(mp3|m4a|wav|ogg|aac|flac|opus|wma|aiff?)$/i;
 const VIDEO_EXT_REGEX = /\.(mp4|webm|mov|mkv|avi|m4v|ogv|mpeg|mpg|3gp)$/i;
@@ -108,7 +110,8 @@ function isCategoryWrapperSegment(seg: string): boolean {
     REVISION_WRAPPER_REGEX.test(seg) ||
     AUDIO_WRAPPER_REGEX.test(seg) ||
     VIDEO_WRAPPER_REGEX.test(seg) ||
-    QUIZ_WRAPPER_REGEX.test(seg)
+    QUIZ_WRAPPER_REGEX.test(seg) ||
+    DESCRIPTIVE_WRAPPER_REGEX.test(seg)
   );
 }
 
@@ -188,12 +191,19 @@ export function classifyArtifact(
   const strippedSegments = item.pathSegments.map(stripLeadingOrderPrefix);
   const pathJoined = strippedSegments.join(' / ').toLowerCase();
 
-  // 1. JSON MCQ Quiz files
+  // 1. JSON Descriptive Tests & MCQ Quiz files
+  const isJsonFile = mimeLower === 'application/json' || nameLower.endsWith('.json');
+  const inDescriptiveFolder = strippedSegments.some((s) => DESCRIPTIVE_WRAPPER_REGEX.test(s));
+  const inQuizFolder = strippedSegments.some((s) => QUIZ_WRAPPER_REGEX.test(s));
+
   if (
-    mimeLower === 'application/json' ||
-    nameLower.endsWith('.json') ||
-    (strippedSegments.some((s) => QUIZ_WRAPPER_REGEX.test(s)) && nameLower.includes('quiz'))
+    (isJsonFile && (inDescriptiveFolder || /descriptive/i.test(nameLower))) ||
+    (inDescriptiveFolder && nameLower.includes('descriptive') && !nameLower.endsWith('.pdf'))
   ) {
+    return 'descriptive_json';
+  }
+
+  if (isJsonFile || (inQuizFolder && nameLower.includes('quiz'))) {
     return 'quiz_json';
   }
 
@@ -796,9 +806,14 @@ export function normalizeDriveTreeToChapters(
   subjectId: SubjectId,
   rawItems: DriveRawItem[],
   source: 'drive_public' | 'drive_oauth' | 'demo',
-): { chapters: ChapterGroup[]; quizFiles: RevisionArtifact[] } {
+): {
+  chapters: ChapterGroup[];
+  quizFiles: RevisionArtifact[];
+  descriptiveFiles: RevisionArtifact[];
+} {
   const chapterMap = new Map<string, ChapterGroup>();
   const quizFiles: RevisionArtifact[] = [];
+  const descriptiveFiles: RevisionArtifact[] = [];
 
   for (const item of rawItems) {
     if (!item || !item.id || !item.name) continue;
@@ -830,6 +845,11 @@ export function normalizeDriveTreeToChapters(
 
     if (category === 'quiz_json') {
       quizFiles.push(artifact);
+      continue;
+    }
+
+    if (category === 'descriptive_json') {
+      descriptiveFiles.push(artifact);
       continue;
     }
 
@@ -938,5 +958,5 @@ export function normalizeDriveTreeToChapters(
     return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
   });
 
-  return { chapters, quizFiles };
+  return { chapters, quizFiles, descriptiveFiles };
 }

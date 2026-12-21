@@ -9,6 +9,7 @@ export type ArtifactCategory =
   | 'practice_qa'
   | 'suggested_answers'
   | 'quiz_json'
+  | 'descriptive_json'
   | 'other';
 
 export type ChapterSectionKind =
@@ -112,6 +113,7 @@ export interface SubjectArchive {
   folderId: string | null;
   chapters: ChapterGroup[];
   quizFiles: RevisionArtifact[];
+  descriptiveFiles: RevisionArtifact[];
   totalArtifacts: number;
   readiness: SubjectReadiness;
   source: 'drive_public' | 'drive_oauth' | 'demo';
@@ -271,6 +273,48 @@ export interface QuizQuestionRemarkRecord {
   updatedAtMs: number;
 }
 
+export interface DescriptiveWorkingNote {
+  wn_no: string;
+  title: string;
+  calculation_and_table: string;
+}
+
+export interface DescriptiveSuggestedAnswer {
+  applicable_provisions: string[];
+  working_notes: DescriptiveWorkingNote[];
+  main_solution: string;
+  assumptions_and_alternatives?: string[];
+}
+
+export interface DescriptiveMarkingSchemeStep {
+  step_no: number;
+  component: string;
+  marks: number;
+}
+
+export interface DescriptiveMandatoryStep {
+  step: string;
+  expected_value_or_treatment: string;
+  max_marks: number;
+  partial_credit_rule?: string;
+}
+
+export interface DescriptiveTrapCheck {
+  trap_description: string;
+  correct_treatment: string;
+  penalty_if_missed?: string;
+}
+
+export interface DescriptiveMarkingRubric {
+  weightage_breakdown?: Record<string, number>;
+  mandatory_steps_for_ai_analysis?: DescriptiveMandatoryStep[];
+  provision_references?: string[];
+  mandatory_keywords?: string[];
+  nil_item_and_trap_checks?: DescriptiveTrapCheck[];
+  presentation_criteria?: string[];
+  common_student_errors?: string[];
+}
+
 export interface DescriptiveQuestion {
   id: string;
   subjectId: SubjectId;
@@ -278,12 +322,48 @@ export interface DescriptiveQuestion {
   chapter: string;
   /** Internal syllabus hint used only for AI rubric evaluation — never displayed as an exam reference cheat-sheet */
   standardRef: string;
+  standardsTested?: string[];
   marks: number;
   recommendedMinutes: number;
   title: string;
+  /** Question group reference, e.g. Q1, Q2 */
+  questionNo?: string;
+  /** Exact sub-part reference, e.g. Q1(a), Q2(b) */
+  questionRef?: string;
+  /** Sub-part letter, e.g. a, b, c */
+  subPartId?: string;
+  /** Parent question title when part of a multi-part integrated question */
+  parentTitle?: string;
+  /** Common case scenario shared across Q1(a), Q1(b), etc. */
+  commonScenario?: string;
   prompt: string;
   expectedKeyPoints: string[];
+  suggestedAnswer?: DescriptiveSuggestedAnswer;
+  markingScheme?: DescriptiveMarkingSchemeStep[];
+  markingRubric?: DescriptiveMarkingRubric;
+  sourceTestId?: string;
+  sourceTestDate?: string;
+  sourceTestTitle?: string;
   isCustom?: boolean;
+}
+
+export interface DescriptiveTestPaper {
+  testId: string;
+  title: string;
+  subjectId: SubjectId;
+  subjectName: string;
+  publishedDate: string;
+  totalMarks: number;
+  timeAllowedMinutes: number;
+  totalQuestions: number;
+  patternNote?: string;
+  sourceLabel: string;
+  mode?: 'date' | 'standard' | 'random' | 'single';
+  filterLabel?: string;
+  standardsAndChaptersTested?: Record<string, string[]>;
+  carveOutsTested?: string[];
+  /** Flattened ordered list of every sub-part (each sub-part is one clean answer sheet page) */
+  questions: DescriptiveQuestion[];
 }
 
 export interface DescriptiveRubricItem {
