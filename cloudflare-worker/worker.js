@@ -1,0 +1,604 @@
+/**
+ * CA Final Revision Hub — Free-Tier Cloudflare Worker AI Proxy
+ *
+ * Hosts POST /api/descriptive/analyze and GET /api/health at $0/month (no credit card required)
+ * so the static GitHub Pages site can run CA Craft AI descriptive answer evaluations securely
+ * without exposing your Gemini API key in the browser.
+ *
+ * Required Cloudflare Worker Secrets (Settings -> Variables and Secrets -> Add -> Secret):
+ *   - GEMINI_API_KEY        : Free-tier Gemini API key from https://aistudio.google.com/apikey
+ *   - FIREBASE_WEB_API_KEY  : The "apiKey" value from this repo's firebase-applet-config.json
+ *
+ * Optional Cloudflare Worker Variables (plain text):
+ *   - ALLOWED_ORIGIN        : Optional custom domain origin (e.g. https://notes.example.com)
+ *   - GEMINI_MODEL          : Defaults to "gemini-helium"
+ */
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_JSON_BODY_BYTES = 14 * 1024 * 1024; // 14 MB JSON cap (covers ~8 MB base64 + metadata)
+const MAX_TOTAL_BINARY_BYTES = 8 * 1024 * 1024; // 8 MB decoded PDF/image cap
+const DEFAULT_GEMINI_MODEL = 'gemini-helium';
+
+const EVALUATION_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    totalMarks: { type: 'number', description: 'Maximum marks for the question.' },
+    awardedMarks: {
+      type: 'number',
+      description: 'Marks awarded to the student (in 0.5-mark increments, 0 to totalMarks).',
+    },
+    overallSummary: {
+      type: 'string',
+      description: 'Concise 2-4 sentence ICAI-style examiner verdict on accuracy, reasoning, and completeness.',
+    },
+    presentationFeedback: {
+      type: 'string',
+      description: 'Actionable feedback on structure, working notes, tables, journal entries, and readability.',
+    },
+    missingConcepts: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Key accounting/audit/tax/finance principles, assumptions, or steps missed by the student.',
+    },
+    rubric: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          criterion: { type: 'string', description: 'Specific rubric step or concept evaluated.' },
+          maxMarks: { type: 'number' },
+          awardedMarks: { type: 'number' },
+          status: { type: 'string', enum: ['met', 'partial', 'missed'] },
+          comment: { type: 'string', description: 'Specific constructive feedback for this step.' },
+        },
+        required: ['criterion', 'maxMarks', 'awardedMarks', 'status', 'comment'],
+      },
+    },
+    icaiSuggestedApproach: {
+      type: 'string',
+      description: 'Concise model structure and key takeaways aligned with ICAI suggested answer expectations.',
+    },
+  },
+  required: [
+    'totalMarks',
+    'awardedMarks',
+    'overallSummary',
+    'presentationFeedback',
+    'missingConcepts',
+    'rubric',
+    'icaiSuggestedApproach',
+  ],
+};
+
+function isOriginAllowed(origin, env) {
+  if (!origin || typeof origin !== 'string') return false;
+  const trimmed = origin.trim();
+  if (
+    /^https:\/\/[a-z0-9-]+\.github\.io$/i.test(trimmed) ||
+    /^https:\/\/[a-z0-9-]+\.run\.app$/i.test(trimmed) ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed)
+  ) {
+    return true;
+  }
+  const customAllowed = typeof env?.ALLOWED_ORIGIN === 'string' ? env.ALLOWED_ORIGIN.trim().replace(/\/+$/, '') : '';
+  return Boolean(customAllowed && trimmed.toLowerCase() === customAllowed.toLowerCase());
+}
+
+function buildSecurityAndCorsHeaders(request, env) {
+  const headers = new Headers({
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Cache-Control': 'no-store',
+  });
+
+  const origin = request.headers.get('Origin');
+  if (origin && isOriginAllowed(origin, env)) {
+    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Vary', 'Origin');
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+  return headers;
+}
+
+function jsonResponse(payload, status, request, env) {
+  const headers = buildSecurityAndCorsHeaders(request, env);
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  return new Response(JSON.stringify(payload), { status, headers });
+}
+
+function estimateBase64Bytes(b64) {
+  const cleaned = b64.replace(/\s+/g, '');
+  const padding = cleaned.endsWith('==') ? 2 : cleaned.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((cleaned.length * 3) / 4) - padding);
+}
+
+function isValidBase64(value) {
+  if (!value || value.length < 16) return false;
+  return /^[A-Za-z0-9+/=\s]+$/.test(value);
+}
+
+async function verifyFirebaseIdToken(idToken, firebaseWebApiKey) {
+  if (!idToken || idToken.length < 40 || idToken.length > 6000 || !firebaseWebApiKey) {
+    return null;
+  }
+
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseWebApiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      },
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const user = Array.isArray(data?.users) ? data.users[0] : null;
+    if (!user || !user.localId || !user.email || user.emailVerified !== true) {
+      return null;
+    }
+    return {
+      uid: user.localId,
+      email: user.email.toLowerCase(),
+      emailVerified: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function extractInteractionText(interaction) {
+  if (!interaction || typeof interaction !== 'object') return '';
+  if (typeof interaction.output_text === 'string' && interaction.output_text.trim()) {
+    return interaction.output_text.trim();
+  }
+
+  // Raw REST Interactions API returns `steps` and/or `outputs`
+  if (Array.isArray(interaction.steps) && interaction.steps.length > 0) {
+    const textParts = [];
+    for (const step of interaction.steps) {
+      const isModelStep =
+        step?.type === 'model_output' || step?.role === 'model' || (!step?.type && Array.isArray(step?.content));
+      if (!isModelStep || !Array.isArray(step?.content)) continue;
+      for (const block of step.content) {
+        if (typeof block?.text === 'string' && block.text.trim()) {
+          textParts.push(block.text);
+        }
+      }
+    }
+    if (textParts.length > 0) return textParts.join('\n').trim();
+  }
+
+  if (Array.isArray(interaction.outputs) && interaction.outputs.length > 0) {
+    const textParts = interaction.outputs
+      .filter((item) => typeof item?.text === 'string' && item.text.trim())
+      .map((item) => item.text);
+    if (textParts.length > 0) return textParts.join('\n').trim();
+  }
+
+  return '';
+}
+
+async function callGeminiInteractions({ apiKey, model, systemInstruction, contentBlocks }) {
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+  const body = JSON.stringify({
+    model,
+    system_instruction: systemInstruction,
+    input: contentBlocks,
+    store: false,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: EVALUATION_JSON_SCHEMA,
+    },
+  });
+
+  let lastErrorText = '';
+  let lastStatus = 500;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+        'User-Agent': 'aistudio-build',
+      },
+      body,
+    });
+
+    if (res.ok) {
+      return await res.json();
+    }
+
+    lastStatus = res.status;
+    lastErrorText = await res.text().catch(() => '');
+    const isTransient = res.status === 503 || res.status === 504 || lastErrorText.includes('UNAVAILABLE');
+    if (attempt === 0 && isTransient) {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      continue;
+    }
+    break;
+  }
+
+  const err = new Error(lastErrorText || `Gemini Interactions API failed with HTTP ${lastStatus}`);
+  err.httpStatus = lastStatus;
+  throw err;
+}
+
+async function handleAnalyze(request, env) {
+  const firebaseWebApiKey = typeof env?.FIREBASE_WEB_API_KEY === 'string' ? env.FIREBASE_WEB_API_KEY.trim() : '';
+  const geminiApiKey = typeof env?.GEMINI_API_KEY === 'string' ? env.GEMINI_API_KEY.trim() : '';
+  const model = (typeof env?.GEMINI_MODEL === 'string' && env.GEMINI_MODEL.trim()) || DEFAULT_GEMINI_MODEL;
+
+  if (!firebaseWebApiKey) {
+    return jsonResponse(
+      { error: 'Worker is missing the FIREBASE_WEB_API_KEY secret in Cloudflare settings.' },
+      503,
+      request,
+      env,
+    );
+  }
+  if (!geminiApiKey) {
+    return jsonResponse(
+      { error: 'Worker is missing the GEMINI_API_KEY secret in Cloudflare settings.' },
+      503,
+      request,
+      env,
+    );
+  }
+
+  const authHeader = request.headers.get('Authorization') || '';
+  const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  if (!bearerMatch) {
+    return jsonResponse(
+      { error: 'Please sign in with a verified Google account to run AI evaluation.' },
+      401,
+      request,
+      env,
+    );
+  }
+
+  const verifiedUser = await verifyFirebaseIdToken(bearerMatch[1].trim(), firebaseWebApiKey);
+  if (!verifiedUser) {
+    return jsonResponse(
+      { error: 'Your sign-in session could not be verified. Please sign in again.' },
+      401,
+      request,
+      env,
+    );
+  }
+
+  const contentLength = Number(request.headers.get('Content-Length') || '0');
+  if (Number.isFinite(contentLength) && contentLength > MAX_JSON_BODY_BYTES) {
+    return jsonResponse(
+      { error: 'The uploaded PDF or image payload is too large for analysis. Please keep PDFs under 7.5 MB.' },
+      413,
+      request,
+      env,
+    );
+  }
+
+  let body;
+  try {
+    const rawText = await request.text();
+    if (rawText.length > MAX_JSON_BODY_BYTES) {
+      return jsonResponse(
+        { error: 'The uploaded PDF or image payload is too large for analysis. Please keep PDFs under 7.5 MB.' },
+        413,
+        request,
+        env,
+      );
+    }
+    body = JSON.parse(rawText || '{}');
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON request payload.' }, 400, request, env);
+  }
+
+  const subjectName = typeof body.subjectName === 'string' ? body.subjectName.trim().slice(0, 120) : '';
+  const questionTitle = typeof body.questionTitle === 'string' ? body.questionTitle.trim().slice(0, 240) : '';
+  const commonScenario = typeof body.commonScenario === 'string' ? body.commonScenario.trim().slice(0, 3000) : '';
+  const questionPrompt = typeof body.questionPrompt === 'string' ? body.questionPrompt.trim().slice(0, 6000) : '';
+  const rawMaxMarks = typeof body.maxMarks === 'number' ? body.maxMarks : Number(body.maxMarks);
+  const maxMarks = Number.isFinite(rawMaxMarks) ? Math.min(40, Math.max(1, Math.round(rawMaxMarks))) : 8;
+  const mode = body.mode;
+
+  if (subjectName.length < 2 || questionTitle.length < 3 || questionPrompt.length < 15) {
+    return jsonResponse(
+      { error: 'Question details are incomplete. Please provide a valid subject, title, and prompt.' },
+      400,
+      request,
+      env,
+    );
+  }
+
+  if (mode !== 'typed' && mode !== 'pdf' && mode !== 'images') {
+    return jsonResponse(
+      { error: 'Unsupported answer mode. Choose typed, pdf, or images.' },
+      400,
+      request,
+      env,
+    );
+  }
+
+  const expectedKeyPoints = Array.isArray(body.expectedKeyPoints)
+    ? body.expectedKeyPoints
+        .filter((item) => typeof item === 'string' && item.trim().length > 0)
+        .slice(0, 12)
+        .map((item) => item.trim().slice(0, 600))
+    : [];
+
+  const markingSchemeJson =
+    Array.isArray(body.markingScheme) && body.markingScheme.length > 0
+      ? JSON.stringify(body.markingScheme).slice(0, 3000)
+      : '';
+  const markingRubricJson =
+    body.markingRubric && typeof body.markingRubric === 'object'
+      ? JSON.stringify(body.markingRubric).slice(0, 7500)
+      : '';
+  const suggestedAnswerJson =
+    body.suggestedAnswer && typeof body.suggestedAnswer === 'object'
+      ? JSON.stringify(body.suggestedAnswer).slice(0, 7500)
+      : '';
+
+  const typedAnswer = typeof body.typedAnswer === 'string' ? body.typedAnswer.trim().slice(0, 25000) : '';
+  const contentBlocks = [];
+
+  if (mode === 'typed') {
+    if (typedAnswer.length < 25) {
+      return jsonResponse(
+        { error: 'Please write at least 25 characters before requesting evaluation.' },
+        400,
+        request,
+        env,
+      );
+    }
+  } else {
+    const rawAttachments = Array.isArray(body.attachments) ? body.attachments : [];
+    if (rawAttachments.length === 0) {
+      return jsonResponse(
+        { error: 'Please attach a PDF or handwritten answer sheet image(s) to analyze.' },
+        400,
+        request,
+        env,
+      );
+    }
+    if (mode === 'pdf' && rawAttachments.length > 1) {
+      return jsonResponse({ error: 'Please upload a single PDF file per question.' }, 400, request, env);
+    }
+    if (mode === 'images' && rawAttachments.length > 6) {
+      return jsonResponse({ error: 'You can upload up to 6 page images per question.' }, 400, request, env);
+    }
+
+    let totalDecodedBytes = 0;
+    for (let i = 0; i < rawAttachments.length; i++) {
+      const att = rawAttachments[i] || {};
+      const mimeType = typeof att.mimeType === 'string' ? att.mimeType.trim().toLowerCase() : '';
+      const base64Data = typeof att.base64Data === 'string' ? att.base64Data.trim() : '';
+
+      if (!isValidBase64(base64Data)) {
+        return jsonResponse({ error: `Attachment #${i + 1} is malformed or empty.` }, 400, request, env);
+      }
+      totalDecodedBytes += estimateBase64Bytes(base64Data);
+      if (totalDecodedBytes > MAX_TOTAL_BINARY_BYTES) {
+        return jsonResponse(
+          { error: 'Total attachment size exceeds the 8 MB limit for analysis.' },
+          400,
+          request,
+          env,
+        );
+      }
+
+      if (mode === 'pdf') {
+        if (mimeType !== 'application/pdf') {
+          return jsonResponse(
+            { error: 'Only application/pdf files are allowed in PDF upload mode.' },
+            400,
+            request,
+            env,
+          );
+        }
+        contentBlocks.push({
+          type: 'document',
+          mime_type: 'application/pdf',
+          data: base64Data,
+        });
+      } else {
+        if (!ALLOWED_IMAGE_MIMES.has(mimeType)) {
+          return jsonResponse(
+            { error: 'Only JPEG, PNG, or WebP images are allowed in image upload mode.' },
+            400,
+            request,
+            env,
+          );
+        }
+        contentBlocks.push({
+          type: 'image',
+          mime_type: mimeType,
+          data: base64Data,
+        });
+      }
+    }
+  }
+
+  const keyPointsBlock =
+    expectedKeyPoints.length > 0
+      ? expectedKeyPoints.map((pt, idx) => `${idx + 1}. ${pt}`).join('\n')
+      : 'Evaluate against current ICAI CA Final syllabus principles, statutory/accounting accuracy, working notes, and logical conclusion.';
+
+  const promptLines = [
+    `Subject: ${subjectName}`,
+    `Question Title: ${questionTitle}`,
+    `Maximum Marks: ${maxMarks}`,
+    '',
+  ];
+
+  if (commonScenario) {
+    promptLines.push('Common Case Scenario:', commonScenario, '');
+  }
+
+  promptLines.push('Question:', questionPrompt, '', 'ICAI Evaluation Key Points / Expected Hints:', keyPointsBlock, '');
+
+  if (markingSchemeJson) {
+    promptLines.push('Structured ICAI Marking Scheme:', markingSchemeJson, '');
+  }
+  if (markingRubricJson) {
+    promptLines.push(
+      'Detailed AI Evaluation Rubric (mandatory steps, Nil-item & carve-out traps, keywords, partial credit rules):',
+      markingRubricJson,
+      '',
+    );
+  }
+  if (suggestedAnswerJson) {
+    promptLines.push('Reference Suggested Answer (for examiner calibration):', suggestedAnswerJson, '');
+  }
+
+  if (mode === 'typed') {
+    promptLines.push("Student's Typed Answer (Markdown with tables & working notes):", typedAnswer);
+  } else {
+    promptLines.push(
+      `The student submitted their handwritten/scanned written answer as ${
+        mode === 'pdf' ? 'a PDF document' : `${contentBlocks.length} page image(s)`
+      } attached above. Read every page carefully (including working notes, tables, and journal entries) and evaluate semantically against the question and rubric.`,
+    );
+    if (typedAnswer.length > 0) {
+      promptLines.push('', 'Additional typed notes from student:', typedAnswer);
+    }
+  }
+
+  contentBlocks.push({
+    type: 'text',
+    text: promptLines.join('\n'),
+  });
+
+  const systemInstruction =
+    'You are CA Craft — a senior ICAI CA Final examiner and craft coach evaluating a student descriptive answer. ' +
+    'Follow strict ICAI step-marking principles (in 0.5-mark increments): ' +
+    '1) Conceptual Substance Over Rote Wording: Award full credit when the student expresses the right legal, Ind AS, SA, tax, or AFM principle in their own words. ' +
+    '2) Indian Carve-outs & Trap Audits: Explicitly verify every Nil-item treatment and Indian Ind AS carve-out / statutory trap listed in the rubric (e.g., Ind AS 103 Bargain Purchase Gain via OCI to Capital Reserve vs IFRS 3 P&L; Ind AS 19 Government Bond yields; Ind AS 1 covenant waiver carve-out; Ind AS 40 Cost Model). ' +
+    '3) Consequential Step Marking: If an earlier working note has an arithmetic slip, still award consequential step marks for correct downstream methodology. ' +
+    '4) CA Craft Presentation Review: Assess structured working notes (W.N. cross-referencing), tabular clarity, balanced journal entries with narrations, currency units (₹ in lakhs/crores), and decisive final conclusions. ' +
+    '5) Handwritten PDF/Image Reading: Decipher scanned pages carefully and gently flag any illegible lines. ' +
+    `Ensure the sum of rubric criterion maxMarks equals ${maxMarks}, and awardedMarks equals the sum of criterion awardedMarks (clamped to [0, ${maxMarks}]). ` +
+    'Make feedback sharp, encouraging, and directly actionable for scoring 60+ exemptions in CA Final.';
+
+  try {
+    const interaction = await callGeminiInteractions({
+      apiKey: geminiApiKey,
+      model,
+      systemInstruction,
+      contentBlocks,
+    });
+
+    const rawOutput = extractInteractionText(interaction);
+    const rawJson = rawOutput.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    if (!rawJson) {
+      return jsonResponse(
+        { error: 'Gemini returned an empty evaluation response. Please try again.' },
+        502,
+        request,
+        env,
+      );
+    }
+
+    const parsed = JSON.parse(rawJson);
+    const sanitizedRubric = Array.isArray(parsed.rubric)
+      ? parsed.rubric.slice(0, 10).map((item) => {
+          const cMax = Math.max(0.5, Number(item.maxMarks) || 1);
+          const cAward = Math.min(cMax, Math.max(0, Number(item.awardedMarks) || 0));
+          const status =
+            item.status === 'met' || item.status === 'partial' || item.status === 'missed'
+              ? item.status
+              : cAward >= cMax
+                ? 'met'
+                : cAward > 0
+                  ? 'partial'
+                  : 'missed';
+          return {
+            criterion: String(item.criterion || 'Evaluation Criterion').slice(0, 200),
+            maxMarks: Number(cMax.toFixed(1)),
+            awardedMarks: Number(cAward.toFixed(1)),
+            status,
+            comment: String(item.comment || '').slice(0, 600),
+          };
+        })
+      : [];
+
+    const safeAwarded = Math.min(
+      maxMarks,
+      Math.max(0, Number((Number(parsed.awardedMarks) || 0).toFixed(1))),
+    );
+
+    return jsonResponse(
+      {
+        evaluation: {
+          totalMarks: maxMarks,
+          awardedMarks: safeAwarded,
+          overallSummary: String(parsed.overallSummary || 'Evaluation completed.').slice(0, 1500),
+          presentationFeedback: String(parsed.presentationFeedback || '').slice(0, 1000),
+          missingConcepts: Array.isArray(parsed.missingConcepts)
+            ? parsed.missingConcepts
+                .filter((x) => typeof x === 'string' && x.trim().length > 0)
+                .slice(0, 8)
+                .map((x) => x.trim().slice(0, 260))
+            : [],
+          rubric: sanitizedRubric,
+          icaiSuggestedApproach: String(parsed.icaiSuggestedApproach || '').slice(0, 2500),
+        },
+        evaluatedAt: new Date().toISOString(),
+        model,
+      },
+      200,
+      request,
+      env,
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const httpStatus = typeof err?.httpStatus === 'number' ? err.httpStatus : 500;
+    if (httpStatus === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+      return jsonResponse(
+        { error: 'Gemini free-tier rate limit reached right now. Please wait a minute and retry.' },
+        429,
+        request,
+        env,
+      );
+    }
+    if (httpStatus === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
+      return jsonResponse(
+        { error: 'Gemini rejected the Worker API key. Please check GEMINI_API_KEY in Cloudflare Secrets.' },
+        502,
+        request,
+        env,
+      );
+    }
+    return jsonResponse(
+      { error: 'Unable to complete AI descriptive evaluation right now. Please try again.' },
+      500,
+      request,
+      env,
+    );
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const pathname = url.pathname.replace(/\/+$/, '') || '/';
+
+    if (request.method === 'OPTIONS' && pathname.startsWith('/api/')) {
+      const headers = buildSecurityAndCorsHeaders(request, env);
+      return new Response(null, { status: 204, headers });
+    }
+
+    if (request.method === 'GET' && (pathname === '/api/health' || pathname === '/')) {
+      return jsonResponse({ ok: true, service: 'ca-final-descriptive-proxy' }, 200, request, env);
+    }
+
+    if (request.method === 'POST' && pathname === '/api/descriptive/analyze') {
+      return handleAnalyze(request, env);
+    }
+
+    return jsonResponse({ error: 'Route not found.' }, 404, request, env);
+  },
+};

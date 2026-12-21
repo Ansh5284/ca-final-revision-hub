@@ -255,7 +255,7 @@ export async function analyzeDescriptiveAnswerWithGemini(params: {
   if (!res.ok || !data.evaluation) {
     if (res.status === 405) {
       throw new Error(
-        'AI evaluation is unavailable on static-only hosting (HTTP 405, e.g. GitHub Pages) because it needs the live Node/Express server. Open the app from your published AI Studio URL, or set VITE_API_BASE_URL in GitHub Secrets to your published AI Studio URL.',
+        'AI evaluation is unavailable on static-only hosting (HTTP 405, e.g. GitHub Pages) until VITE_API_BASE_URL is set in GitHub Secrets to your free Cloudflare Worker proxy (see cloudflare-worker/README.md) or published server URL.',
       );
     }
     if (res.status === 413) {
