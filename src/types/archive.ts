@@ -358,7 +358,7 @@ export interface DescriptiveTestPaper {
   totalQuestions: number;
   patternNote?: string;
   sourceLabel: string;
-  mode?: 'date' | 'standard' | 'random' | 'single';
+  mode?: 'date' | 'standard' | 'random' | 'single' | 'selected';
   filterLabel?: string;
   standardsAndChaptersTested?: Record<string, string[]>;
   carveOutsTested?: string[];

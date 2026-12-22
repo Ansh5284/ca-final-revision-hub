@@ -5,11 +5,13 @@ import {
   Calculator,
   Calendar,
   CheckCircle2,
+  CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Clock,
+  Columns2,
   FileText,
   FileUp,
   Image as ImageIcon,
@@ -23,9 +25,11 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Rows2,
   Search,
   Shuffle,
   Sparkles,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -57,14 +61,18 @@ import {
   type SheetSegment,
 } from '../utils/descriptiveCanvas';
 import {
+  buildMultiStandardDescriptiveTest,
   buildRandomDescriptiveTest,
+  buildSelectedQuestionsDescriptiveTest,
   buildSingleQuestionTestPaper,
-  buildStandardFilteredDescriptiveTest,
+  clampStudioSplitPercent,
   computeDescriptiveTimerSeconds,
   extractDescriptiveTopics,
   formatTimerClock,
+  getStudioSplitPresetPercent,
   searchDescriptiveSubParts,
   STANDARD_MINUTES_PER_MARK,
+  type StudioSplitOrientation,
 } from '../utils/descriptiveEngine';
 import {
   DescriptiveCanvasEditor,
@@ -72,6 +80,7 @@ import {
 } from './DescriptiveCanvasEditor';
 import { DescriptiveVaultDrawer } from './DescriptiveVaultDrawer';
 import { FloatingCalculatorWidget } from './FloatingCalculatorWidget';
+import { ResizableStudioSplit } from './ResizableStudioSplit';
 import { validateVaultPassphrase } from '../utils/vaultCrypto';
 
 interface DescriptiveLabViewProps {
@@ -95,6 +104,8 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedTestId, setExpandedTestId] = useState<string | null>(null);
   const [randomCount, setRandomCount] = useState<number>(3);
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
 
   // Custom Question State
   const [customTitle, setCustomTitle] = useState('');
@@ -106,8 +117,23 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   const [activePaper, setActivePaper] = useState<DescriptiveTestPaper | null>(null);
   const [activeQuestionIdx, setActiveQuestionIdx] = useState(0);
   const [isFullScreen, setIsFullScreen] = useState(false);
-  const [questionPinnedCompact, setQuestionPinnedCompact] = useState(false);
   const [showCommonScenario, setShowCommonScenario] = useState(true);
+  const [splitOrientation, setSplitOrientation] = useState<StudioSplitOrientation>(() => {
+    try {
+      const saved = localStorage.getItem('ca_desc_studio_orientation_v1');
+      return saved === 'horizontal' ? 'horizontal' : 'vertical';
+    } catch {
+      return 'vertical';
+    }
+  });
+  const [splitPercent, setSplitPercent] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem('ca_desc_studio_split_v1'));
+      return Number.isFinite(raw) && raw > 0 ? clampStudioSplitPercent(raw) : 38;
+    } catch {
+      return 38;
+    }
+  });
 
   // Per-question pages map (autosaved in memory + localStorage)
   const [pagesByQuestionId, setPagesByQuestionId] = useState<Record<string, SheetSegment[]>>({});
@@ -163,6 +189,68 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     () => searchDescriptiveSubParts(subjectTests, searchQuery),
     [subjectTests, searchQuery],
   );
+
+  const selectedTopicsPaper = useMemo(
+    () => buildMultiStandardDescriptiveTest(subjectTests, selectedTopics, selectedSubjectId),
+    [subjectTests, selectedTopics, selectedSubjectId],
+  );
+
+  const selectedQuestionsPaper = useMemo(
+    () => buildSelectedQuestionsDescriptiveTest(subjectTests, selectedQuestionIds, selectedSubjectId),
+    [subjectTests, selectedQuestionIds, selectedSubjectId],
+  );
+
+  const handleSplitPercentChange = useCallback((nextPercent: number) => {
+    const clamped = clampStudioSplitPercent(nextPercent);
+    setSplitPercent(clamped);
+    try {
+      localStorage.setItem('ca_desc_studio_split_v1', String(clamped));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
+
+  const handleToggleSplitOrientation = useCallback(() => {
+    setSplitOrientation((prev) => {
+      const next: StudioSplitOrientation = prev === 'vertical' ? 'horizontal' : 'vertical';
+      try {
+        localStorage.setItem('ca_desc_studio_orientation_v1', next);
+      } catch {
+        // Ignore storage quota errors
+      }
+      setSplitPercent((cur) =>
+        cur >= 88 ? cur : getStudioSplitPresetPercent('balanced', next),
+      );
+      return next;
+    });
+  }, []);
+
+  const toggleTopicSelection = useCallback((topic: string) => {
+    setSelectedTopics((prev) =>
+      prev.includes(topic) ? prev.filter((t) => t !== topic) : [...prev, topic],
+    );
+  }, []);
+
+  const toggleQuestionSelection = useCallback((questionId: string) => {
+    setSelectedQuestionIds((prev) =>
+      prev.includes(questionId) ? prev.filter((id) => id !== questionId) : [...prev, questionId],
+    );
+  }, []);
+
+  const toggleBulkQuestionSelection = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    setSelectedQuestionIds((prev) => {
+      const prevSet = new Set(prev);
+      const allSelected = ids.every((id) => prevSet.has(id));
+      if (allSelected) {
+        const removeSet = new Set(ids);
+        return prev.filter((id) => !removeSet.has(id));
+      }
+      const merged = new Set(prev);
+      for (const id of ids) merged.add(id);
+      return Array.from(merged);
+    });
+  }, []);
 
   const activeQuestion: DescriptiveQuestion | null = activePaper
     ? activePaper.questions[activeQuestionIdx] || activePaper.questions[0] || null
@@ -255,7 +343,6 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
       setUploadError(null);
       setAnalysisError(null);
       setVaultSaveBanner(null);
-      setQuestionPinnedCompact(false);
 
       if (firstQ) {
         ensureQuestionPageLoaded(firstQ.id);
@@ -536,6 +623,8 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                 onClick={() => {
                   setSelectedSubjectId(subj.id);
                   setSearchQuery('');
+                  setSelectedTopics([]);
+                  setSelectedQuestionIds([]);
                 }}
                 className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   active
@@ -597,12 +686,66 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         {/* HUB CONTENT BY MODE */}
         {hubMode === 'date' && (
           <div className="space-y-4">
+            {/* Multi-Question Selection Action Bar (persists across tests & search results) */}
+            {selectedQuestionsPaper && (
+              <div
+                data-testid="selected-questions-bar"
+                className="sticky top-16 z-20 p-3.5 bg-slate-900 text-white rounded-xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="text-xs flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="font-semibold">
+                    {selectedQuestionsPaper.questions.length} Question
+                    {selectedQuestionsPaper.questions.length === 1 ? '' : 's'} Selected
+                  </span>
+                  <span className="text-slate-400">·</span>
+                  <span className="font-mono tabular-nums text-slate-200">
+                    {selectedQuestionsPaper.totalMarks} Marks
+                  </span>
+                  <span className="text-slate-400">·</span>
+                  <span className="font-mono tabular-nums text-sky-300">
+                    {selectedQuestionsPaper.timeAllowedMinutes} min (2.5m/mark)
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedQuestionIds([])}
+                    className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startExamPaper(selectedQuestionsPaper, 0, true)}
+                    className="px-4 py-1.5 text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 rounded-lg whitespace-nowrap cursor-pointer"
+                  >
+                    Start Selected ({selectedQuestionsPaper.questions.length})
+                  </button>
+                </div>
+              </div>
+            )}
+
             {searchQuery.trim() ? (
               <div className="space-y-2.5">
-                <p className="text-xs text-slate-500">
-                  Showing {searchedSubParts.length} matching question
-                  {searchedSubParts.length === 1 ? '' : 's'} for &ldquo;{searchQuery}&rdquo;
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-slate-500">
+                    Showing {searchedSubParts.length} matching question
+                    {searchedSubParts.length === 1 ? '' : 's'} for &ldquo;{searchQuery}&rdquo;
+                  </p>
+                  {searchedSubParts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toggleBulkQuestionSelection(searchedSubParts.map((q) => q.id))
+                      }
+                      className="text-xs font-semibold text-sky-700 hover:text-sky-900 cursor-pointer"
+                    >
+                      {searchedSubParts.every((q) => selectedQuestionIds.includes(q.id))
+                        ? 'Deselect All Shown'
+                        : 'Select All Shown'}
+                    </button>
+                  )}
+                </div>
                 {searchedSubParts.length === 0 ? (
                   <p className="py-10 text-center text-sm text-slate-500 bg-white border border-slate-200 rounded-xl">
                     No descriptive questions matched &ldquo;{searchQuery}&rdquo; in{' '}
@@ -610,41 +753,55 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-200 bg-white border border-slate-200 rounded-xl overflow-hidden">
-                    {searchedSubParts.map((q) => (
-                      <div
-                        key={q.id}
-                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
-                      >
-                        <div className="space-y-1 min-w-0">
-                          <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono font-semibold text-slate-900">
-                              {q.questionRef || 'Q1'}
-                            </span>
-                            <span>·</span>
-                            <span>{q.marks} Marks</span>
-                            <span>·</span>
-                            <span>{Math.round(q.marks * STANDARD_MINUTES_PER_MARK)} min</span>
-                            {q.sourceTestDate && (
-                              <>
-                                <span>·</span>
-                                <span>{q.sourceTestDate}</span>
-                              </>
-                            )}
-                          </div>
-                          <h3 className="text-sm font-semibold text-slate-900">{q.title}</h3>
-                          <p className="text-xs text-slate-500 truncate">{q.standardRef}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            startExamPaper(buildSingleQuestionTestPaper(q), 0, false)
-                          }
-                          className="px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                    {searchedSubParts.map((q) => {
+                      const isChecked = selectedQuestionIds.includes(q.id);
+                      return (
+                        <div
+                          key={q.id}
+                          className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                            isChecked ? 'bg-sky-50/50' : 'hover:bg-slate-50/70'
+                          }`}
                         >
-                          Practice ({Math.round(q.marks * STANDARD_MINUTES_PER_MARK)}m)
-                        </button>
-                      </div>
-                    ))}
+                          <div className="flex items-start gap-3 min-w-0">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${q.questionRef || q.title}`}
+                              checked={isChecked}
+                              onChange={() => toggleQuestionSelection(q.id)}
+                              className="mt-1 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer shrink-0"
+                            />
+                            <div className="space-y-1 min-w-0">
+                              <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono font-semibold text-slate-900">
+                                  {q.questionRef || 'Q1'}
+                                </span>
+                                <span>·</span>
+                                <span>{q.marks} Marks</span>
+                                <span>·</span>
+                                <span>{Math.round(q.marks * STANDARD_MINUTES_PER_MARK)} min</span>
+                                {q.sourceTestDate && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{q.sourceTestDate}</span>
+                                  </>
+                                )}
+                              </div>
+                              <h3 className="text-sm font-semibold text-slate-900">{q.title}</h3>
+                              <p className="text-xs text-slate-500 truncate">{q.standardRef}</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              startExamPaper(buildSingleQuestionTestPaper(q), 0, false)
+                            }
+                            className="px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Practice ({Math.round(q.marks * STANDARD_MINUTES_PER_MARK)}m)
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -664,6 +821,13 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             ) : (
               subjectTests.map((paper) => {
                 const isExpanded = expandedTestId === paper.testId || subjectTests.length === 1;
+                const paperIds = paper.questions.map((q) => q.id);
+                const selectedInPaper = paperIds.filter((id) =>
+                  selectedQuestionIds.includes(id),
+                ).length;
+                const allInPaperSelected =
+                  paperIds.length > 0 && selectedInPaper === paperIds.length;
+
                 return (
                   <div
                     key={paper.testId}
@@ -702,6 +866,9 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                           className="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
                         >
                           Sub-parts
+                          {selectedInPaper > 0 && (
+                            <span className="font-mono text-sky-700">({selectedInPaper})</span>
+                          )}
                           {isExpanded ? (
                             <ChevronUp className="w-3.5 h-3.5" />
                           ) : (
@@ -719,48 +886,77 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                     </div>
 
                     {isExpanded && (
-                      <div className="border-t border-slate-200 divide-y divide-slate-100 bg-slate-50/50">
-                        {paper.questions.map((q, idx) => (
-                          <div
-                            key={q.id}
-                            className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-white transition-colors"
+                      <div className="border-t border-slate-200 bg-slate-50/50">
+                        <div className="px-5 py-2 border-b border-slate-200/80 flex items-center justify-between gap-2 text-xs text-slate-500">
+                          <span>Check multiple questions across tests to build a custom set</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleBulkQuestionSelection(paperIds)}
+                            className="font-semibold text-sky-700 hover:text-sky-900 whitespace-nowrap cursor-pointer"
                           >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 text-xs">
-                                <span className="font-mono font-bold text-slate-900">
-                                  {q.questionRef || `Q${idx + 1}`}
-                                </span>
-                                <span className="text-slate-400">·</span>
-                                <span className="font-mono tabular-nums text-slate-600">
-                                  {q.marks}M ({Math.round(q.marks * STANDARD_MINUTES_PER_MARK)}m)
-                                </span>
-                                <span className="text-slate-400">·</span>
-                                <span className="text-slate-600 truncate">{q.standardRef}</span>
+                            {allInPaperSelected ? 'Deselect All' : 'Select All'}
+                          </button>
+                        </div>
+                        <div className="divide-y divide-slate-100">
+                          {paper.questions.map((q, idx) => {
+                            const isChecked = selectedQuestionIds.includes(q.id);
+                            return (
+                              <div
+                                key={q.id}
+                                className={`px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors ${
+                                  isChecked ? 'bg-sky-50/60' : 'hover:bg-white'
+                                }`}
+                              >
+                                <div className="flex items-start gap-3 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Select ${q.questionRef || `Q${idx + 1}`}`}
+                                    checked={isChecked}
+                                    onChange={() => toggleQuestionSelection(q.id)}
+                                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer shrink-0"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2 text-xs">
+                                      <span className="font-mono font-bold text-slate-900">
+                                        {q.questionRef || `Q${idx + 1}`}
+                                      </span>
+                                      <span className="text-slate-400">·</span>
+                                      <span className="font-mono tabular-nums text-slate-600">
+                                        {q.marks}M (
+                                        {Math.round(q.marks * STANDARD_MINUTES_PER_MARK)}m)
+                                      </span>
+                                      <span className="text-slate-400">·</span>
+                                      <span className="text-slate-600 truncate">
+                                        {q.standardRef}
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-slate-500 truncate mt-0.5">
+                                      {q.parentTitle || q.title}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0 pl-7 sm:pl-0">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      startExamPaper(buildSingleQuestionTestPaper(q), 0, false)
+                                    }
+                                    className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 hover:border-sky-500 hover:text-sky-700 text-slate-800 rounded-md cursor-pointer"
+                                  >
+                                    Solo ({Math.round(q.marks * STANDARD_MINUTES_PER_MARK)}m)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => startExamPaper(paper, idx, true)}
+                                    className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                                  >
+                                    Open in Test →
+                                  </button>
+                                </div>
                               </div>
-                              <p className="text-xs text-slate-500 truncate mt-0.5">
-                                {q.parentTitle || q.title}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  startExamPaper(buildSingleQuestionTestPaper(q), 0, false)
-                                }
-                                className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 hover:border-sky-500 hover:text-sky-700 text-slate-800 rounded-md cursor-pointer"
-                              >
-                                Solo ({Math.round(q.marks * STANDARD_MINUTES_PER_MARK)}m)
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => startExamPaper(paper, idx, true)}
-                                className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                              >
-                                Open in Test →
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -777,35 +973,142 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                 No indexed standards available for {SUBJECT_MAP[selectedSubjectId].name} yet.
               </p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {subjectTopics
-                  .filter(
+              <>
+                {(() => {
+                  const visibleTopics = subjectTopics.filter(
                     (b) =>
                       !searchQuery.trim() ||
                       b.topic.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-                  )
-                  .map((bucket) => (
-                    <button
-                      key={bucket.topic}
-                      type="button"
-                      onClick={() => {
-                        const filtered = buildStandardFilteredDescriptiveTest(
-                          subjectTests,
-                          bucket.topic,
-                          selectedSubjectId,
-                        );
-                        if (filtered) startExamPaper(filtered, 0, true);
-                      }}
-                      className="text-left p-4 bg-white border border-slate-200 hover:border-sky-500 rounded-xl transition-colors space-y-1 cursor-pointer"
-                    >
-                      <p className="text-sm font-semibold text-slate-900">{bucket.topic}</p>
-                      <p className="text-xs text-slate-500 font-mono tabular-nums">
-                        {bucket.count} sub-part{bucket.count === 1 ? '' : 's'} · {bucket.totalMarks}{' '}
-                        Marks · {Math.round(bucket.totalMarks * STANDARD_MINUTES_PER_MARK)} min
-                      </p>
-                    </button>
-                  ))}
-              </div>
+                  );
+                  const allVisibleSelected =
+                    visibleTopics.length > 0 &&
+                    visibleTopics.every((b) => selectedTopics.includes(b.topic));
+
+                  return (
+                    <>
+                      <div
+                        data-testid="selected-chapters-bar"
+                        className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                          selectedTopicsPaper
+                            ? 'bg-slate-900 border-slate-900 text-white shadow-sm'
+                            : 'bg-white border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <div className="text-xs">
+                          {selectedTopicsPaper ? (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="font-semibold">
+                                {selectedTopics.length} Chapter
+                                {selectedTopics.length === 1 ? '' : 's'} Selected
+                              </span>
+                              <span className="text-slate-400">·</span>
+                              <span className="font-mono tabular-nums text-slate-200">
+                                {selectedTopicsPaper.questions.length} Sub-part
+                                {selectedTopicsPaper.questions.length === 1 ? '' : 's'}
+                              </span>
+                              <span className="text-slate-400">·</span>
+                              <span className="font-mono tabular-nums text-slate-200">
+                                {selectedTopicsPaper.totalMarks} Marks
+                              </span>
+                              <span className="text-slate-400">·</span>
+                              <span className="font-mono tabular-nums text-sky-300">
+                                {selectedTopicsPaper.timeAllowedMinutes} min
+                              </span>
+                            </div>
+                          ) : (
+                            <span>
+                              Select one or more chapters/standards below to combine all matching
+                              questions into a single timed drill.
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (allVisibleSelected) {
+                                const remove = new Set(visibleTopics.map((b) => b.topic));
+                                setSelectedTopics((prev) => prev.filter((t) => !remove.has(t)));
+                              } else {
+                                setSelectedTopics((prev) =>
+                                  Array.from(
+                                    new Set([...prev, ...visibleTopics.map((b) => b.topic)]),
+                                  ),
+                                );
+                              }
+                            }}
+                            className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
+                              selectedTopicsPaper
+                                ? 'text-slate-300 hover:text-white'
+                                : 'text-sky-700 hover:text-sky-900'
+                            }`}
+                          >
+                            {allVisibleSelected ? 'Deselect All' : 'Select All'}
+                          </button>
+                          {selectedTopics.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTopics([])}
+                              className="px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+                            >
+                              Clear
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!selectedTopicsPaper}
+                            onClick={() => {
+                              if (selectedTopicsPaper) {
+                                startExamPaper(selectedTopicsPaper, 0, true);
+                              }
+                            }}
+                            className="px-4 py-1.5 text-xs font-semibold bg-sky-500 hover:bg-sky-400 disabled:bg-slate-200 disabled:text-slate-400 text-slate-950 rounded-lg whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            {selectedTopicsPaper
+                              ? `Start Selected (${selectedTopicsPaper.questions.length} Qs · ${selectedTopicsPaper.timeAllowedMinutes}m)`
+                              : 'Start Selected Chapters'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {visibleTopics.map((bucket) => {
+                          const isSelected = selectedTopics.includes(bucket.topic);
+                          return (
+                            <button
+                              key={bucket.topic}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => toggleTopicSelection(bucket.topic)}
+                              className={`text-left p-4 rounded-xl border transition-colors flex items-start gap-3 cursor-pointer ${
+                                isSelected
+                                  ? 'bg-sky-50/70 border-sky-500 ring-1 ring-sky-500/30'
+                                  : 'bg-white border-slate-200 hover:border-slate-300'
+                              }`}
+                            >
+                              {isSelected ? (
+                                <CheckSquare className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                              ) : (
+                                <Square className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
+                              )}
+                              <div className="space-y-1 min-w-0">
+                                <p className="text-sm font-semibold text-slate-900">
+                                  {bucket.topic}
+                                </p>
+                                <p className="text-xs text-slate-500 font-mono tabular-nums">
+                                  {bucket.count} sub-part{bucket.count === 1 ? '' : 's'} ·{' '}
+                                  {bucket.totalMarks} Marks ·{' '}
+                                  {Math.round(bucket.totalMarks * STANDARD_MINUTES_PER_MARK)} min
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  );
+                })()}
+              </>
             )}
           </div>
         )}
@@ -932,497 +1235,533 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   }
 
   // =========================================================================
-  // VIEW 2: ACTIVE EXAM STUDIO (Pinned Top Bar + Pinned Question + Full-Screen Canvas)
+  // VIEW 2: ACTIVE EXAM STUDIO (Studio Top Bar + Resizable Question & Answer Split)
   // =========================================================================
   const timerIsUrgent = timerInitialSeconds > 0 && timerSecondsLeft <= Math.min(300, timerInitialSeconds * 0.15);
+  const isNotebookFullQuestion = splitPercent >= 88;
+
+  const questionPaneContent = (
+    <div
+      data-testid="pinned-question-strip"
+      className="px-4 sm:px-6 py-3.5 max-w-5xl mx-auto space-y-3"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+            <span className="font-mono font-bold text-slate-900">
+              {activeQuestion.questionRef || 'Q1'}
+            </span>
+            <span>·</span>
+            <span className="font-mono tabular-nums font-semibold text-slate-700">
+              {activeQuestion.marks} Marks
+            </span>
+            <span className="hidden sm:inline">·</span>
+            <span className="hidden sm:inline truncate">{activeQuestion.subjectName}</span>
+            {activePaper.questions.length > 1 && (
+              <>
+                <span>·</span>
+                <span className="font-mono tabular-nums">
+                  Page {activeQuestionIdx + 1}/{activePaper.questions.length}
+                </span>
+              </>
+            )}
+          </div>
+          <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
+            {activeQuestion.parentTitle || activeQuestion.title}
+          </h2>
+        </div>
+
+        {splitOrientation === 'horizontal' && (
+          <button
+            type="button"
+            onClick={() =>
+              handleSplitPercentChange(
+                isNotebookFullQuestion
+                  ? getStudioSplitPresetPercent('balanced', splitOrientation)
+                  : getStudioSplitPresetPercent('question', splitOrientation),
+              )
+            }
+            className={`hidden lg:inline-flex px-2.5 py-1 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              isNotebookFullQuestion
+                ? 'bg-sky-600 text-white hover:bg-sky-700'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            {isNotebookFullQuestion ? 'Restore Split' : 'Full Question'}
+          </button>
+        )}
+      </div>
+
+      <div className="space-y-3 text-sm leading-relaxed text-slate-800">
+        {activeQuestion.commonScenario && (
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+            <button
+              type="button"
+              onClick={() => setShowCommonScenario((s) => !s)}
+              className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+            >
+              Common Case Scenario ({activeQuestion.questionNo})
+              {showCommonScenario ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+            {showCommonScenario && (
+              <p className="text-xs sm:text-[13px] text-slate-700 whitespace-pre-line leading-relaxed">
+                {activeQuestion.commonScenario}
+              </p>
+            )}
+          </div>
+        )}
+        <p className="whitespace-pre-line text-slate-800">{activeQuestion.prompt}</p>
+      </div>
+    </div>
+  );
+
+  const workspacePaneContent = (
+    <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 py-3 space-y-3">
+      {/* Slim Mode Switcher (Canvas vs PDF vs Handwritten Images) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          {(
+            [
+              { id: 'typed', shortLabel: 'Canvas', fullLabel: 'Write & Draw Canvas', icon: PenLine },
+              { id: 'pdf', shortLabel: 'PDF', fullLabel: 'Upload PDF', icon: FileUp },
+              { id: 'images', shortLabel: 'Photos', fullLabel: 'Handwritten Photos', icon: ImageIcon },
+            ] as const
+          ).map(({ id, shortLabel, fullLabel, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setAnswerMode(id);
+                setAttachments([]);
+                setUploadError(null);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                answerMode === id
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">{shortLabel}</span>
+              <span className="hidden sm:inline">{fullLabel}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Quick Sub-part Page Switcher when multi-part paper is active */}
+        {activePaper.questions.length > 1 && (
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full">
+            {activePaper.questions.map((q, idx) => (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => switchToQuestionIndex(idx)}
+                className={`px-2 py-1 text-[11px] font-mono font-semibold rounded transition-colors cursor-pointer shrink-0 ${
+                  idx === activeQuestionIdx
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400'
+                }`}
+              >
+                {q.questionRef || `Q${idx + 1}`}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Canvas OR File Upload Surface */}
+      {answerMode === 'typed' ? (
+        <DescriptiveCanvasEditor
+          segments={activeSegments}
+          onChange={handleSegmentsChange}
+          onManualSave={handleManualSave}
+          lastSavedLabel={lastSavedByQuestionId[activeQuestion.id] || null}
+          editorRef={canvasEditorRef}
+          isFullScreen={isFullScreen}
+        />
+      ) : (
+        <div className="p-6 bg-white border border-slate-200 rounded-xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {answerMode === 'pdf'
+                  ? 'Upload Written Answer PDF (1 file, up to 7.5 MB)'
+                  : `Upload Handwritten Page Photos (1–${MAX_IMAGES_PER_QUESTION} pages)`}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Analyzed directly by CA Craft AI. Optional passkey encryption keeps saved copies
+                unreadable to everyone else, including admins.
+              </p>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={answerMode === 'pdf' ? 'application/pdf,.pdf' : 'image/jpeg,image/png,image/webp'}
+              multiple={answerMode === 'images'}
+              onChange={(e) => void handleFileSelection(e.target.files)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-4 py-2 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 rounded-lg inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <FileUp className="w-3.5 h-3.5" />
+              {answerMode === 'pdf' ? 'Select PDF' : 'Add Page Photos'}
+            </button>
+          </div>
+
+          {uploadError && (
+            <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg">
+              {uploadError}
+            </p>
+          )}
+
+          {attachments.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {attachments.map((att) => (
+                <div
+                  key={att.id}
+                  className="p-3 border border-slate-200 rounded-lg bg-slate-50 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {att.previewUrl ? (
+                      <img
+                        src={att.previewUrl}
+                        alt={att.fileName}
+                        className="w-10 h-10 object-cover rounded border border-slate-200 shrink-0"
+                      />
+                    ) : (
+                      <FileText className="w-6 h-6 text-sky-700 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-slate-900 truncate">{att.fileName}</p>
+                      <p className="text-[11px] font-mono text-slate-500">
+                        {(att.sizeBytes / 1024).toFixed(0)} KB
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${att.fileName}`}
+                    onClick={() => setAttachments((prev) => prev.filter((a) => a.id !== att.id))}
+                    className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-slate-600">
+              Optional Note for Examiner (e.g. assumptions used)
+            </span>
+            <textarea
+              rows={2}
+              value={uploadNotes}
+              onChange={(e) => setUploadNotes(e.target.value)}
+              placeholder="Optional brief note..."
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-sky-500"
+            />
+          </label>
+        </div>
+      )}
+
+      {/* Status / Error Banners */}
+      {analysisError && (
+        <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+          {analysisError}
+        </div>
+      )}
+      {vaultSaveBanner && (
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 inline-flex items-center gap-2 w-full">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{vaultSaveBanner}</span>
+        </div>
+      )}
+
+      {/* Clean Bottom Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1 pb-4">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={isSavingVault || !communityUser}
+            onClick={handleRequestEncryptedSave}
+            className="px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 hover:border-emerald-500 text-slate-800 rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+          >
+            {isSavingVault ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Lock className="w-3.5 h-3.5 text-emerald-700" />
+            )}
+            Encrypt &amp; Save (Passkey)
+          </button>
+        </div>
+
+        <button
+          type="button"
+          disabled={isAnalyzing || !communityUser}
+          onClick={() => void handleRunAiAnalysis()}
+          className="px-5 py-2.5 text-xs font-semibold bg-sky-600 hover:bg-sky-700 disabled:opacity-45 text-white rounded-lg inline-flex items-center gap-2 shadow-xs cursor-pointer"
+        >
+          {isAnalyzing ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Evaluating with CA Craft AI...
+            </>
+          ) : (
+            <>
+              <Sparkles className="w-4 h-4" />
+              Analyze with CA Craft AI
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div
       data-testid="descriptive-exam-studio"
       className={
         isFullScreen
-          ? 'fixed inset-0 z-40 bg-slate-50 overflow-y-auto flex flex-col'
-          : 'flex flex-col space-y-3'
+          ? 'fixed inset-0 z-40 bg-slate-50 flex flex-col overflow-hidden'
+          : 'flex flex-col space-y-2.5'
       }
     >
-      {/* UNIFIED PINNED HEADER: Studio Bar + Collapsible Question Strip */}
+      {/* PINNED STUDIO CONTROL BAR */}
       <div
-        className={`sticky z-30 ${
-          isFullScreen ? 'top-0 bg-white border-b border-slate-200 shadow-xs' : 'top-16 space-y-2'
+        data-testid="pinned-studio-bar"
+        className={`bg-white px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+          isFullScreen
+            ? 'border-b border-slate-200 shadow-xs'
+            : 'rounded-xl border border-slate-200 shadow-xs'
         }`}
       >
-        <div
-          data-testid="pinned-studio-bar"
-          className={`bg-white px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 ${
-            isFullScreen ? 'border-b border-slate-200' : 'rounded-xl border border-slate-200 shadow-xs'
-          }`}
-        >
-          {/* Left: Back + Question / Sub-part Navigator */}
-          <div className="flex items-center gap-1.5 min-w-0">
+        {/* Left: Back + Question / Sub-part Navigator */}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              handleManualSave();
+              setIsFullScreen(false);
+              setTimerRunning(false);
+              setActivePaper(null);
+            }}
+            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer shrink-0"
+            title="Back to Descriptive Hub"
+            aria-label="Back to Descriptive Hub"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => {
-                handleManualSave();
-                setIsFullScreen(false);
-                setTimerRunning(false);
-                setActivePaper(null);
-              }}
-              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer shrink-0"
-              title="Back to Descriptive Hub"
-              aria-label="Back to Descriptive Hub"
+              aria-label="Previous question"
+              disabled={activeQuestionIdx === 0}
+              onClick={() => switchToQuestionIndex(activeQuestionIdx - 1)}
+              className="p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 rounded cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Previous question"
-                disabled={activeQuestionIdx === 0}
-                onClick={() => switchToQuestionIndex(activeQuestionIdx - 1)}
-                className="p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 rounded cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
+            <select
+              aria-label="Switch question or sub-part"
+              value={activeQuestionIdx}
+              onChange={(e) => switchToQuestionIndex(Number(e.target.value))}
+              className="px-2.5 py-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-900 rounded-md outline-none cursor-pointer max-w-[160px] sm:max-w-[260px]"
+            >
+              {activePaper.questions.map((q, idx) => (
+                <option key={q.id} value={idx}>
+                  {q.questionRef || `Q${idx + 1}`} · {q.marks}M
+                  {evaluationsByQuestionId[q.id] ? ' ✓' : ''}
+                </option>
+              ))}
+            </select>
 
-              <select
-                aria-label="Switch question or sub-part"
-                value={activeQuestionIdx}
-                onChange={(e) => switchToQuestionIndex(Number(e.target.value))}
-                className="px-2.5 py-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-900 rounded-md outline-none cursor-pointer max-w-[160px] sm:max-w-[260px]"
-              >
-                {activePaper.questions.map((q, idx) => (
-                  <option key={q.id} value={idx}>
-                    {q.questionRef || `Q${idx + 1}`} · {q.marks}M
-                    {evaluationsByQuestionId[q.id] ? ' ✓' : ''}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                aria-label="Next question"
-                disabled={activeQuestionIdx >= activePaper.questions.length - 1}
-                onClick={() => switchToQuestionIndex(activeQuestionIdx + 1)}
-                className="p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 rounded cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+            <button
+              type="button"
+              aria-label="Next question"
+              disabled={activeQuestionIdx >= activePaper.questions.length - 1}
+              onClick={() => switchToQuestionIndex(activeQuestionIdx + 1)}
+              className="p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 rounded cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
+        </div>
 
-          {/* Right: Exam Timer + On-Demand Calculator + Report/Vault + Full Screen */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <div className="flex items-center gap-1 px-2 py-1 bg-slate-100 rounded-lg text-xs">
-              <Clock className={`w-3.5 h-3.5 ${timerIsUrgent ? 'text-rose-600' : 'text-slate-500'}`} />
-              {editingTimerMins ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const mins = Math.min(240, Math.max(1, Number(customTimerMinsInput) || 15));
-                    setTimerInitialSeconds(mins * 60);
-                    setTimerSecondsLeft(mins * 60);
-                    setEditingTimerMins(false);
-                  }}
-                  className="flex items-center gap-1"
-                >
-                  <input
-                    type="number"
-                    autoFocus
-                    min={1}
-                    max={240}
-                    value={customTimerMinsInput}
-                    onChange={(e) => setCustomTimerMinsInput(e.target.value)}
-                    className="w-12 px-1 py-0.5 text-xs font-mono bg-white border border-slate-300 rounded"
-                  />
-                  <button type="submit" className="text-[11px] font-semibold text-sky-700 cursor-pointer">
-                    Set
-                  </button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  title="Click to edit timer minutes"
-                  onClick={() => {
-                    setCustomTimerMinsInput(String(Math.max(1, Math.ceil(timerSecondsLeft / 60))));
-                    setEditingTimerMins(true);
-                  }}
-                  data-testid="exam-timer-clock"
-                  className={`font-mono tabular-nums font-bold cursor-pointer ${
-                    timerIsUrgent ? 'text-rose-700' : 'text-slate-900'
-                  }`}
-                >
-                  {formatTimerClock(timerSecondsLeft)}
+        {/* Right: Exam Timer + Calculator + Report/Vault + Split Orientation + Full Screen */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1 px-2 py-1 bg-slate-100 rounded-lg text-xs">
+            <Clock className={`w-3.5 h-3.5 ${timerIsUrgent ? 'text-rose-600' : 'text-slate-500'}`} />
+            {editingTimerMins ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const mins = Math.min(240, Math.max(1, Number(customTimerMinsInput) || 15));
+                  setTimerInitialSeconds(mins * 60);
+                  setTimerSecondsLeft(mins * 60);
+                  setEditingTimerMins(false);
+                }}
+                className="flex items-center gap-1"
+              >
+                <input
+                  type="number"
+                  autoFocus
+                  min={1}
+                  max={240}
+                  value={customTimerMinsInput}
+                  onChange={(e) => setCustomTimerMinsInput(e.target.value)}
+                  className="w-12 px-1 py-0.5 text-xs font-mono bg-white border border-slate-300 rounded"
+                />
+                <button type="submit" className="text-[11px] font-semibold text-sky-700 cursor-pointer">
+                  Set
                 </button>
-              )}
+              </form>
+            ) : (
               <button
                 type="button"
-                aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
-                onClick={() => setTimerRunning((r) => !r)}
-                className="p-0.5 text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                type="button"
-                aria-label="Reset timer"
+                title="Click to edit timer minutes"
                 onClick={() => {
-                  setTimerSecondsLeft(timerInitialSeconds);
-                  setTimerRunning(false);
+                  setCustomTimerMinsInput(String(Math.max(1, Math.ceil(timerSecondsLeft / 60))));
+                  setEditingTimerMins(true);
                 }}
-                className="p-0.5 text-slate-500 hover:text-slate-900 cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setCalcOpen((o) => !o)}
-              className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                calcOpen
-                  ? 'bg-sky-600 text-white'
-                  : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
-              }`}
-            >
-              <Calculator className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Calculator</span>
-              {savedVars.length > 0 && (
-                <span className="font-mono text-[11px] opacity-80">({savedVars.length})</span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerInitialTab(activeEvalRecord ? 'report' : 'vault');
-                setDrawerOpen(true);
-              }}
-              className="px-2.5 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Lock className="w-3.5 h-3.5 text-emerald-700" />
-              <span className="hidden sm:inline">
-                {activeEvalRecord
-                  ? `Score ${activeEvalRecord.evaluation.awardedMarks}/${activeEvalRecord.evaluation.totalMarks}`
-                  : 'Report & Vault'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              aria-label={isFullScreen ? 'Exit full screen' : 'Enter full screen'}
-              onClick={() => setIsFullScreen((f) => !f)}
-              className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                isFullScreen
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
-              }`}
-            >
-              {isFullScreen ? (
-                <>
-                  <Minimize2 className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Exit Full</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Full Screen</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* PINNED COLLAPSIBLE QUESTION STRIP */}
-        <div
-          data-testid="pinned-question-strip"
-          className={`bg-white/95 backdrop-blur-xs px-4 sm:px-6 py-2.5 ${
-            isFullScreen ? '' : 'rounded-xl border border-slate-200 shadow-xs'
-          }`}
-        >
-          <div className="max-w-5xl mx-auto space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-                  <span className="font-mono font-bold text-slate-900">
-                    {activeQuestion.questionRef || 'Q1'}
-                  </span>
-                  <span>·</span>
-                  <span className="font-mono tabular-nums font-semibold text-slate-700">
-                    {activeQuestion.marks} Marks
-                  </span>
-                  <span className="hidden sm:inline">·</span>
-                  <span className="hidden sm:inline truncate">{activeQuestion.subjectName}</span>
-                  {activePaper.questions.length > 1 && (
-                    <>
-                      <span>·</span>
-                      <span className="font-mono tabular-nums">
-                        Page {activeQuestionIdx + 1}/{activePaper.questions.length}
-                      </span>
-                    </>
-                  )}
-                </div>
-                <h2 className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 truncate">
-                  {activeQuestion.parentTitle || activeQuestion.title}
-                </h2>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setQuestionPinnedCompact((c) => !c)}
-                className="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {questionPinnedCompact ? (
-                  <>
-                    Expand <ChevronDown className="w-3.5 h-3.5" />
-                  </>
-                ) : (
-                  <>
-                    Compact <ChevronUp className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </button>
-            </div>
-
-            {!questionPinnedCompact && (
-              <div className="max-h-24 sm:max-h-40 overflow-y-auto pr-2 space-y-2 text-xs sm:text-[13px] leading-relaxed text-slate-700">
-                {activeQuestion.commonScenario && (
-                  <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowCommonScenario((s) => !s)}
-                      className="text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      Common Case Scenario ({activeQuestion.questionNo})
-                      {showCommonScenario ? (
-                        <ChevronUp className="w-3 h-3" />
-                      ) : (
-                        <ChevronDown className="w-3 h-3" />
-                      )}
-                    </button>
-                    {showCommonScenario && (
-                      <p className="text-xs text-slate-700 whitespace-pre-line">
-                        {activeQuestion.commonScenario}
-                      </p>
-                    )}
-                  </div>
-                )}
-                <p className="whitespace-pre-line text-slate-800">{activeQuestion.prompt}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* MAIN CLEAN ANSWER WORKSPACE */}
-      <div
-        className={`flex-1 w-full mx-auto space-y-3 ${
-          isFullScreen ? 'max-w-5xl px-4 sm:px-6 py-4' : ''
-        }`}
-      >
-        {/* Slim Mode Switcher (Canvas vs PDF vs Handwritten Images) */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-            {(
-              [
-                { id: 'typed', shortLabel: 'Canvas', fullLabel: 'Write & Draw Canvas', icon: PenLine },
-                { id: 'pdf', shortLabel: 'PDF', fullLabel: 'Upload PDF', icon: FileUp },
-                { id: 'images', shortLabel: 'Photos', fullLabel: 'Handwritten Photos', icon: ImageIcon },
-              ] as const
-            ).map(({ id, shortLabel, fullLabel, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setAnswerMode(id);
-                  setAttachments([]);
-                  setUploadError(null);
-                }}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                  answerMode === id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                data-testid="exam-timer-clock"
+                className={`font-mono tabular-nums font-bold cursor-pointer ${
+                  timerIsUrgent ? 'text-rose-700' : 'text-slate-900'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="sm:hidden">{shortLabel}</span>
-                <span className="hidden sm:inline">{fullLabel}</span>
+                {formatTimerClock(timerSecondsLeft)}
               </button>
-            ))}
-          </div>
-
-          {/* Quick Sub-part Page Switcher Pills when multi-part paper is active */}
-          {activePaper.questions.length > 1 && (
-            <div className="flex items-center gap-1 overflow-x-auto max-w-full">
-              {activePaper.questions.map((q, idx) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={() => switchToQuestionIndex(idx)}
-                  className={`px-2 py-1 text-[11px] font-mono font-semibold rounded transition-colors cursor-pointer shrink-0 ${
-                    idx === activeQuestionIdx
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400'
-                  }`}
-                >
-                  {q.questionRef || `Q${idx + 1}`}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Canvas OR File Upload Surface */}
-        {answerMode === 'typed' ? (
-          <DescriptiveCanvasEditor
-            segments={activeSegments}
-            onChange={handleSegmentsChange}
-            onManualSave={handleManualSave}
-            lastSavedLabel={lastSavedByQuestionId[activeQuestion.id] || null}
-            editorRef={canvasEditorRef}
-            isFullScreen={isFullScreen}
-          />
-        ) : (
-          <div className="p-6 bg-white border border-slate-200 rounded-xl space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {answerMode === 'pdf'
-                    ? 'Upload Written Answer PDF (1 file, up to 7.5 MB)'
-                    : `Upload Handwritten Page Photos (1–${MAX_IMAGES_PER_QUESTION} pages)`}
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Analyzed directly by CA Craft AI. Optional passkey encryption keeps saved copies
-                  unreadable to everyone else, including admins.
-                </p>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={answerMode === 'pdf' ? 'application/pdf,.pdf' : 'image/jpeg,image/png,image/webp'}
-                multiple={answerMode === 'images'}
-                onChange={(e) => void handleFileSelection(e.target.files)}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="px-4 py-2 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 rounded-lg inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <FileUp className="w-3.5 h-3.5" />
-                {answerMode === 'pdf' ? 'Select PDF' : 'Add Page Photos'}
-              </button>
-            </div>
-
-            {uploadError && (
-              <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg">
-                {uploadError}
-              </p>
             )}
-
-            {attachments.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {attachments.map((att) => (
-                  <div
-                    key={att.id}
-                    className="p-3 border border-slate-200 rounded-lg bg-slate-50 flex items-center justify-between gap-2"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {att.previewUrl ? (
-                        <img
-                          src={att.previewUrl}
-                          alt={att.fileName}
-                          className="w-10 h-10 object-cover rounded border border-slate-200 shrink-0"
-                        />
-                      ) : (
-                        <FileText className="w-6 h-6 text-sky-700 shrink-0" />
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium text-slate-900 truncate">{att.fileName}</p>
-                        <p className="text-[11px] font-mono text-slate-500">
-                          {(att.sizeBytes / 1024).toFixed(0)} KB
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${att.fileName}`}
-                      onClick={() => setAttachments((prev) => prev.filter((a) => a.id !== att.id))}
-                      className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-slate-600">
-                Optional Note for Examiner (e.g. assumptions used)
-              </span>
-              <textarea
-                rows={2}
-                value={uploadNotes}
-                onChange={(e) => setUploadNotes(e.target.value)}
-                placeholder="Optional brief note..."
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-sky-500"
-              />
-            </label>
-          </div>
-        )}
-
-        {/* Status / Error Banners */}
-        {analysisError && (
-          <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
-            {analysisError}
-          </div>
-        )}
-        {vaultSaveBanner && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 inline-flex items-center gap-2 w-full">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{vaultSaveBanner}</span>
-          </div>
-        )}
-
-        {/* Clean Bottom Action Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 pb-6">
-          <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={isSavingVault || !communityUser}
-              onClick={handleRequestEncryptedSave}
-              className="px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 hover:border-emerald-500 text-slate-800 rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
+              onClick={() => setTimerRunning((r) => !r)}
+              className="p-0.5 text-slate-600 hover:text-slate-900 cursor-pointer"
             >
-              {isSavingVault ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Lock className="w-3.5 h-3.5 text-emerald-700" />
-              )}
-              Encrypt &amp; Save (Passkey)
+              {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              type="button"
+              aria-label="Reset timer"
+              onClick={() => {
+                setTimerSecondsLeft(timerInitialSeconds);
+                setTimerRunning(false);
+              }}
+              className="p-0.5 text-slate-500 hover:text-slate-900 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
             </button>
           </div>
 
           <button
             type="button"
-            disabled={isAnalyzing || !communityUser}
-            onClick={() => void handleRunAiAnalysis()}
-            className="px-5 py-2.5 text-xs font-semibold bg-sky-600 hover:bg-sky-700 disabled:opacity-45 text-white rounded-lg inline-flex items-center gap-2 shadow-xs cursor-pointer"
+            onClick={() => setCalcOpen((o) => !o)}
+            className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              calcOpen
+                ? 'bg-sky-600 text-white'
+                : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+            }`}
           >
-            {isAnalyzing ? (
+            <Calculator className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Calculator</span>
+            {savedVars.length > 0 && (
+              <span className="font-mono text-[11px] opacity-80">({savedVars.length})</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDrawerInitialTab(activeEvalRecord ? 'report' : 'vault');
+              setDrawerOpen(true);
+            }}
+            className="px-2.5 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Lock className="w-3.5 h-3.5 text-emerald-700" />
+            <span className="hidden sm:inline">
+              {activeEvalRecord
+                ? `Score ${activeEvalRecord.evaluation.awardedMarks}/${activeEvalRecord.evaluation.totalMarks}`
+                : 'Report & Vault'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleSplitOrientation}
+            aria-label={
+              splitOrientation === 'vertical'
+                ? 'Switch to side-by-side split'
+                : 'Switch to top-bottom stacked split'
+            }
+            title={
+              splitOrientation === 'vertical'
+                ? 'Switch to Side-by-Side Split'
+                : 'Switch to Top/Bottom Stacked Split'
+            }
+            className="hidden lg:inline-flex px-2.5 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            {splitOrientation === 'vertical' ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Evaluating with CA Craft AI...
+                <Columns2 className="w-3.5 h-3.5" />
+                <span>Side-by-Side</span>
               </>
             ) : (
               <>
-                <Sparkles className="w-4 h-4" />
-                Analyze with CA Craft AI
+                <Rows2 className="w-3.5 h-3.5" />
+                <span>Stacked</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            aria-label={isFullScreen ? 'Exit full screen' : 'Enter full screen'}
+            onClick={() => setIsFullScreen((f) => !f)}
+            className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              isFullScreen
+                ? 'bg-slate-900 text-white'
+                : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+            }`}
+          >
+            {isFullScreen ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Exit Full</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Full Screen</span>
               </>
             )}
           </button>
         </div>
       </div>
+
+      {/* RESIZABLE TWO-PANE WORKSPACE: QUESTION PANE <-> ANSWER CANVAS */}
+      <ResizableStudioSplit
+        orientation={splitOrientation}
+        splitPercent={splitPercent}
+        onSplitChange={handleSplitPercentChange}
+        isFullScreen={isFullScreen}
+        questionPane={questionPaneContent}
+        workspacePane={workspacePaneContent}
+        onQuickOpenMode={(nextMode) => {
+          setAnswerMode(nextMode);
+          setAttachments([]);
+          setUploadError(null);
+        }}
+      />
 
       {/* ON-DEMAND FLOATING RESIZABLE NUMPAD CALCULATOR */}
       <FloatingCalculatorWidget

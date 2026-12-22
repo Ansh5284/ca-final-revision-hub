@@ -479,6 +479,151 @@ export function buildRandomDescriptiveTest(
 }
 
 /**
+ * Builds an on-demand practice paper filtered to one or more standards/chapters across all dates.
+ * Deduplicates questions that match multiple selected standards and sets timer at 2.5 min/mark.
+ */
+export function buildMultiStandardDescriptiveTest(
+  tests: DescriptiveTestPaper[],
+  selectedTopics: string[],
+  subjectId: SubjectId,
+): DescriptiveTestPaper | null {
+  const normalizedTargets = Array.from(
+    new Set(
+      selectedTopics
+        .map((t) => t.trim())
+        .filter(Boolean),
+    ),
+  );
+  if (normalizedTargets.length === 0) return null;
+
+  const lowerTargets = normalizedTargets.map((t) => t.toLowerCase());
+  const seenIds = new Set<string>();
+  const matched: DescriptiveQuestion[] = [];
+
+  for (const test of tests) {
+    for (const q of test.questions) {
+      if (seenIds.has(q.id)) continue;
+      const tags = [
+        ...(q.standardsTested || []),
+        q.standardRef,
+        q.chapter,
+        q.parentTitle || '',
+      ].map((s) => s.toLowerCase());
+      const hits = lowerTargets.some((target) => tags.some((s) => s === target || s.includes(target)));
+      if (hits) {
+        seenIds.add(q.id);
+        matched.push(q);
+      }
+    }
+  }
+
+  if (matched.length === 0) return null;
+  const totalMarks = matched.reduce((sum, q) => sum + q.marks, 0);
+  const subjectMeta = SUBJECT_MAP[subjectId];
+  const label =
+    normalizedTargets.length <= 2
+      ? normalizedTargets.join(' + ')
+      : `${normalizedTargets.slice(0, 2).join(', ')} +${normalizedTargets.length - 2} more`;
+
+  return {
+    testId: `std_${subjectId}_${normalizedTargets
+      .map((t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_'))
+      .join('__')
+      .slice(0, 64)}`,
+    title: `${label} — Descriptive Drill`,
+    subjectId,
+    subjectName: subjectMeta.name,
+    publishedDate: new Date().toISOString().slice(0, 10),
+    totalMarks,
+    timeAllowedMinutes: Math.round(totalMarks * STANDARD_MINUTES_PER_MARK),
+    totalQuestions: matched.length,
+    sourceLabel: `${normalizedTargets.length} Chapter${normalizedTargets.length === 1 ? '' : 's'} · ${matched.length} sub-part${matched.length === 1 ? '' : 's'}`,
+    mode: 'standard',
+    filterLabel: label,
+    questions: matched,
+  };
+}
+
+/**
+ * Builds a custom practice set from any user-checked subset of questions/sub-parts across all loaded tests.
+ * Deduplicates by question ID while preserving natural paper order and sets timer at 2.5 min/mark.
+ */
+export function buildSelectedQuestionsDescriptiveTest(
+  tests: DescriptiveTestPaper[],
+  selectedQuestionIds: string[],
+  subjectId: SubjectId,
+): DescriptiveTestPaper | null {
+  const idSet = new Set(selectedQuestionIds.filter(Boolean));
+  if (idSet.size === 0) return null;
+
+  const seen = new Set<string>();
+  const picked: DescriptiveQuestion[] = [];
+
+  for (const test of tests) {
+    for (const q of test.questions) {
+      if (idSet.has(q.id) && !seen.has(q.id)) {
+        seen.add(q.id);
+        picked.push(q);
+      }
+    }
+  }
+
+  if (picked.length === 0) return null;
+  if (picked.length === 1) {
+    return buildSingleQuestionTestPaper(picked[0]);
+  }
+
+  const totalMarks = picked.reduce((sum, q) => sum + q.marks, 0);
+  const subjectMeta = SUBJECT_MAP[subjectId];
+
+  return {
+    testId: `selected_${subjectId}_${Date.now()}`,
+    title: `Selected Questions (${picked.length} Sub-parts)`,
+    subjectId,
+    subjectName: subjectMeta.name,
+    publishedDate: new Date().toISOString().slice(0, 10),
+    totalMarks,
+    timeAllowedMinutes: Math.round(totalMarks * STANDARD_MINUTES_PER_MARK),
+    totalQuestions: picked.length,
+    sourceLabel: `Custom Selection · ${picked.length} sub-parts`,
+    mode: 'selected',
+    filterLabel: `${picked.length} Selected`,
+    questions: picked,
+  };
+}
+
+export type StudioSplitOrientation = 'vertical' | 'horizontal';
+export type StudioSplitPreset = 'question' | 'balanced' | 'canvas';
+
+export const STUDIO_SPLIT_MIN_PERCENT = 10;
+export const STUDIO_SPLIT_MAX_PERCENT = 94;
+
+/**
+ * Clamps the resizable Question-vs-Canvas split percentage safely within interactive bounds.
+ */
+export function clampStudioSplitPercent(percent: number): number {
+  if (!Number.isFinite(percent)) return 36;
+  return Math.round(
+    Math.min(STUDIO_SPLIT_MAX_PERCENT, Math.max(STUDIO_SPLIT_MIN_PERCENT, percent)) * 10,
+  ) / 10;
+}
+
+/**
+ * Returns ergonomic split percentages for quick presets:
+ * - 'question': Full Question / Notebook reading mode (92% question, 8% slim footer bar)
+ * - 'balanced': Standard working split (38% top / 44% left)
+ * - 'canvas': Focused writing space (14% compact question, 86% canvas)
+ */
+export function getStudioSplitPresetPercent(
+  preset: StudioSplitPreset,
+  orientation: StudioSplitOrientation,
+): number {
+  if (preset === 'question') return 92;
+  if (preset === 'canvas') return orientation === 'horizontal' ? 24 : 14;
+  return orientation === 'horizontal' ? 44 : 38;
+}
+
+/**
  * Wraps a single selected question or sub-part into a focused single-item paper
  * with timer set at standard 2.5 minutes per mark.
  */
