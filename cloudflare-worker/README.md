@@ -15,11 +15,11 @@ GitHub Pages only serves static files, so it cannot run the Node/Express server 
 4. Click **Edit code**, delete the sample code, paste the full contents of `cloudflare-worker/worker.js`, and click **Deploy** (top right).
 5. Copy your live Worker URL (it looks like `https://ca-final-ai-proxy.<your-subdomain>.workers.dev`).
 
-## Step 3: Add Your Two Encrypted Secrets in Cloudflare
+## Step 3: Add Your Encrypted Gemini API Key Secret in Cloudflare
 1. In your Worker page, open **Settings → Variables and Secrets**.
-2. Click **Add** and create two **Secret** entries (type = **Secret**, not Plain text):
+2. Click **Add** and create one **Secret** entry (type = **Secret**, not Plain text):
    - **`GEMINI_API_KEY`** → paste the free Gemini API key from Step 1.
-   - **`FIREBASE_WEB_API_KEY`** → paste the `"apiKey"` value from `firebase-applet-config.json` in this repository (used to verify student Google sign-in tokens so strangers cannot use your quota).
+   *(Firebase student sign-in tokens are verified cryptographically against Google's public Firebase keys for project `boxwood-victor-466510-f0`, so Browser API Key website restrictions will never block verification.)*
 3. *(Optional)* If you use a custom domain instead of `*.github.io`, add a plain-text variable **`ALLOWED_ORIGIN`** set to `https://your-custom-domain.com`.
 4. Click **Deploy** / **Save**.
 5. Quick check: open `https://<your-worker-url>/api/health` in your browser — you should see `{"ok":true,"service":"ca-final-descriptive-proxy"}`.

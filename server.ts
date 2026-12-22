@@ -46,48 +46,131 @@ interface AnalyzeRequestBody {
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_TOTAL_BINARY_BYTES = 8 * 1024 * 1024; // 8 MB decoded safety cap
 
-function loadFirebaseWebApiKey(): string {
+const FIREBASE_JWKS_URL =
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+let cachedServerJwks: { keys: JsonWebKey[]; expiresAtMs: number } = { keys: [], expiresAtMs: 0 };
+
+function loadFirebaseProjectId(): string {
   try {
     const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
     const raw = fs.readFileSync(configPath, 'utf8');
     const parsed = JSON.parse(raw) as FirebaseConfigFile;
-    return typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '';
+    return typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '';
   } catch {
     return '';
   }
 }
 
-const FIREBASE_WEB_API_KEY = loadFirebaseWebApiKey();
+const FIREBASE_PROJECT_ID = loadFirebaseProjectId();
+
+function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
+  const padded = base64Url
+    .replace(/-/g, '+')
+    .replace(/_/g, '/')
+    .padEnd(Math.ceil(base64Url.length / 4) * 4, '=');
+  const decoded = Buffer.from(padded, 'base64');
+  const out = new Uint8Array(new ArrayBuffer(decoded.length));
+  out.set(decoded);
+  return out;
+}
+
+async function fetchFirebaseJwks(forceRefresh = false): Promise<Array<JsonWebKey & { kid?: string }>> {
+  const now = Date.now();
+  if (!forceRefresh && cachedServerJwks.keys.length > 0 && now < cachedServerJwks.expiresAtMs) {
+    return cachedServerJwks.keys as Array<JsonWebKey & { kid?: string }>;
+  }
+  const res = await fetch(FIREBASE_JWKS_URL, { headers: { Accept: 'application/json' } });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  const cc = res.headers.get('cache-control') || '';
+  const m = /max-age=(\d+)/i.exec(cc);
+  const ttlSec = m ? Math.min(21600, Math.max(300, Number(m[1]))) : 3600;
+  cachedServerJwks = { keys, expiresAtMs: now + ttlSec * 1000 };
+  return keys;
+}
 
 /**
- * Verifies a Firebase Auth ID token server-side via Google Identity Toolkit
- * without requiring IAM-bound Admin SDK service credentials.
+ * Cryptographically verifies a Firebase Auth ID token (RS256 JWT) via Google's official
+ * Firebase Secure Token JWKS endpoint without relying on the Browser API Key.
  */
 async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFirebaseUser | null> {
-  if (!idToken || idToken.length < 40 || idToken.length > 6000 || !FIREBASE_WEB_API_KEY) {
+  if (!idToken || idToken.length < 40 || idToken.length > 6000 || !FIREBASE_PROJECT_ID) {
     return null;
   }
 
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, signatureB64] = parts;
+
   try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_WEB_API_KEY)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-      },
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
+    const header = JSON.parse(Buffer.from(base64UrlToUint8Array(headerB64)).toString('utf8')) as {
+      alg?: string;
+      kid?: string;
     };
-    const user = Array.isArray(data.users) ? data.users[0] : null;
-    if (!user || !user.localId || !user.email || user.emailVerified !== true) {
+    const payload = JSON.parse(Buffer.from(base64UrlToUint8Array(payloadB64)).toString('utf8')) as {
+      aud?: string;
+      iss?: string;
+      exp?: number;
+      iat?: number;
+      auth_time?: number;
+      sub?: string;
+      email?: string;
+      email_verified?: boolean;
+    };
+
+    if (!header || header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
       return null;
     }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expectedIssuer = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`;
+    if (
+      !payload ||
+      payload.aud !== FIREBASE_PROJECT_ID ||
+      payload.iss !== expectedIssuer ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= nowSec ||
+      typeof payload.iat !== 'number' ||
+      payload.iat > nowSec + 300 ||
+      (typeof payload.auth_time === 'number' && payload.auth_time > nowSec + 300) ||
+      typeof payload.sub !== 'string' ||
+      payload.sub.trim().length === 0 ||
+      typeof payload.email !== 'string' ||
+      payload.email.trim().length === 0 ||
+      payload.email_verified !== true
+    ) {
+      return null;
+    }
+
+    let keys = await fetchFirebaseJwks(false);
+    let jwk = keys.find((k) => k.kid === header.kid);
+    if (!jwk) {
+      keys = await fetchFirebaseJwks(true);
+      jwk = keys.find((k) => k.kid === header.kid);
+    }
+    if (!jwk) return null;
+
+    const cryptoKey = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify'],
+    );
+    const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
+    const signatureBytes = base64UrlToUint8Array(signatureB64);
+    const valid = await crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5',
+      cryptoKey,
+      signatureBytes,
+      signingInput,
+    );
+    if (!valid) return null;
+
     return {
-      uid: user.localId,
-      email: user.email.toLowerCase(),
+      uid: payload.sub,
+      email: payload.email.toLowerCase(),
       emailVerified: true,
     };
   } catch {

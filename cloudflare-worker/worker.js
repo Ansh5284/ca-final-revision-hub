@@ -5,11 +5,11 @@
  * so the static GitHub Pages site can run CA Craft AI descriptive answer evaluations securely
  * without exposing your Gemini API key in the browser.
  *
- * Required Cloudflare Worker Secrets (Settings -> Variables and Secrets -> Add -> Secret):
+ * Required Cloudflare Worker Secret (Settings -> Variables and Secrets -> Add -> Secret):
  *   - GEMINI_API_KEY        : Free-tier Gemini API key from https://aistudio.google.com/apikey
- *   - FIREBASE_WEB_API_KEY  : The "apiKey" value from this repo's firebase-applet-config.json
  *
  * Optional Cloudflare Worker Variables (plain text):
+ *   - FIREBASE_PROJECT_ID   : Defaults to "boxwood-victor-466510-f0" (used for cryptographic RS256 JWT verification)
  *   - ALLOWED_ORIGIN        : Optional custom domain origin (e.g. https://notes.example.com)
  *   - GEMINI_MODEL          : Defaults to "gemini-helium"
  */
@@ -18,6 +18,11 @@ const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_JSON_BODY_BYTES = 14 * 1024 * 1024; // 14 MB JSON cap (covers ~8 MB base64 + metadata)
 const MAX_TOTAL_BINARY_BYTES = 8 * 1024 * 1024; // 8 MB decoded PDF/image cap
 const DEFAULT_GEMINI_MODEL = 'gemini-helium';
+const DEFAULT_FIREBASE_PROJECT_ID = 'boxwood-victor-466510-f0';
+const FIREBASE_JWKS_URL =
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+
+let cachedJwks = { keys: [], expiresAtMs: 0 };
 
 const EVALUATION_JSON_SCHEMA = {
   type: 'object',
@@ -118,34 +123,114 @@ function isValidBase64(value) {
   return /^[A-Za-z0-9+/=\s]+$/.test(value);
 }
 
-async function verifyFirebaseIdToken(idToken, firebaseWebApiKey) {
-  if (!idToken || idToken.length < 40 || idToken.length > 6000 || !firebaseWebApiKey) {
+function base64UrlToUint8Array(base64Url) {
+  const padded = base64Url.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(base64Url.length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function fetchFirebaseJwks(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedJwks.keys.length > 0 && now < cachedJwks.expiresAtMs) {
+    return cachedJwks.keys;
+  }
+
+  const res = await fetch(FIREBASE_JWKS_URL, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) return [];
+
+  const data = await res.json();
+  const keys = Array.isArray(data?.keys) ? data.keys : [];
+  const cacheControl = res.headers.get('Cache-Control') || '';
+  const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
+  const ttlSec = maxAgeMatch ? Math.min(21600, Math.max(300, Number(maxAgeMatch[1]))) : 3600;
+  cachedJwks = { keys, expiresAtMs: now + ttlSec * 1000 };
+  return keys;
+}
+
+/**
+ * Cryptographically verifies a Firebase Auth ID token (RS256 JWT) using Google's official
+ * Firebase Secure Token public JWKS endpoint via Web Crypto API.
+ * Never depends on the Firebase Browser API Key, so HTTP Referrer restrictions never break auth.
+ */
+export async function verifyFirebaseIdToken(idToken, projectId) {
+  if (!idToken || idToken.length < 40 || idToken.length > 6000 || !projectId) {
     return null;
   }
 
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, signatureB64] = parts;
+
   try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseWebApiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-      },
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    const user = Array.isArray(data?.users) ? data.users[0] : null;
-    if (!user || !user.localId || !user.email || user.emailVerified !== true) {
+    const decoder = new TextDecoder();
+    const header = JSON.parse(decoder.decode(base64UrlToUint8Array(headerB64)));
+    const payload = JSON.parse(decoder.decode(base64UrlToUint8Array(payloadB64)));
+
+    if (!header || header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
       return null;
     }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expectedIssuer = `https://securetoken.google.com/${projectId}`;
+
+    if (
+      !payload ||
+      payload.aud !== projectId ||
+      payload.iss !== expectedIssuer ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= nowSec ||
+      typeof payload.iat !== 'number' ||
+      payload.iat > nowSec + 300 ||
+      (typeof payload.auth_time === 'number' && payload.auth_time > nowSec + 300) ||
+      typeof payload.sub !== 'string' ||
+      payload.sub.trim().length === 0 ||
+      typeof payload.email !== 'string' ||
+      payload.email.trim().length === 0 ||
+      payload.email_verified !== true
+    ) {
+      return null;
+    }
+
+    let keys = await fetchFirebaseJwks(false);
+    let jwk = keys.find((k) => k?.kid === header.kid);
+    if (!jwk) {
+      keys = await fetchFirebaseJwks(true);
+      jwk = keys.find((k) => k?.kid === header.kid);
+    }
+    if (!jwk) return null;
+
+    const cryptoKey = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify'],
+    );
+
+    const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
+    const signatureBytes = base64UrlToUint8Array(signatureB64);
+    const validSig = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', cryptoKey, signatureBytes, signingInput);
+    if (!validSig) return null;
+
     return {
-      uid: user.localId,
-      email: user.email.toLowerCase(),
+      uid: payload.sub,
+      email: payload.email.toLowerCase(),
       emailVerified: true,
     };
   } catch {
     return null;
   }
+}
+
+export function resetJwksCacheForTests() {
+  cachedJwks = { keys: [], expiresAtMs: 0 };
 }
 
 export function extractInteractionText(interaction) {
@@ -228,18 +313,12 @@ async function callGeminiInteractions({ apiKey, model, systemInstruction, conten
 }
 
 async function handleAnalyze(request, env) {
-  const firebaseWebApiKey = typeof env?.FIREBASE_WEB_API_KEY === 'string' ? env.FIREBASE_WEB_API_KEY.trim() : '';
+  const firebaseProjectId =
+    (typeof env?.FIREBASE_PROJECT_ID === 'string' && env.FIREBASE_PROJECT_ID.trim()) ||
+    DEFAULT_FIREBASE_PROJECT_ID;
   const geminiApiKey = typeof env?.GEMINI_API_KEY === 'string' ? env.GEMINI_API_KEY.trim() : '';
   const model = (typeof env?.GEMINI_MODEL === 'string' && env.GEMINI_MODEL.trim()) || DEFAULT_GEMINI_MODEL;
 
-  if (!firebaseWebApiKey) {
-    return jsonResponse(
-      { error: 'Worker is missing the FIREBASE_WEB_API_KEY secret in Cloudflare settings.' },
-      503,
-      request,
-      env,
-    );
-  }
   if (!geminiApiKey) {
     return jsonResponse(
       { error: 'Worker is missing the GEMINI_API_KEY secret in Cloudflare settings.' },
@@ -260,7 +339,7 @@ async function handleAnalyze(request, env) {
     );
   }
 
-  const verifiedUser = await verifyFirebaseIdToken(bearerMatch[1].trim(), firebaseWebApiKey);
+  const verifiedUser = await verifyFirebaseIdToken(bearerMatch[1].trim(), firebaseProjectId);
   if (!verifiedUser) {
     return jsonResponse(
       { error: 'Your sign-in session could not be verified. Please sign in again.' },
