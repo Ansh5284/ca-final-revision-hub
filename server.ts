@@ -178,6 +178,56 @@ async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFirebaseU
   }
 }
 
+const CA_CRAFT_SUBJECT_GUIDES: Record<'fr' | 'afm' | 'audit' | 'dt' | 'idt', string> = {
+  fr:
+    'Paper 1 (FR) Exam Craft: Rubric weights — Standard & Principle 20%, Working Notes & Schedules 40%, Journal Entries/Schedule III Presentation 25%, Conclusion & Alternatives 15%. ' +
+    'Formula vs. Schedule: Expect direct PVAF/PVF for initial recognition or single-point valuation; full amortization/reconciliation schedules for multi-year subsequent measurement (e.g., Ind AS 109/116/19 DBO, Plan Assets, Actuarial Gain/Loss, P&L & OCI extracts) with final-year rounding plug and footnote. ' +
+    'Presentation: Dr./Cr. journal entries with narrations ("Being..."), Schedule III Div II Consolidated BS with Note No., Notes table (Particulars | Parent | Subsidiary | Adjustment | Total), and sequenced W.N. 1–4 (PC, FV Net Assets, Goodwill/Bargain Purchase, Consolidated Equity). ' +
+    'Audit Indian Ind AS carve-outs (Ind AS 103 Bargain Purchase via OCI to Capital Reserve, Ind AS 19 Govt Bond yields, Ind AS 1 waiver, Ind AS 40 Cost Model) and recognize valid Ind AS alternatives (e.g., Ind AS 20, Ind AS 108).',
+  afm:
+    'Paper 2 (AFM) Exam Craft: Rubric weights — Formula & Conceptual Setup 20%, Working Notes & Intermediate Rates 30%, Core Computation & Tables 35%, Final Recommendation/Interpretation 15%. ' +
+    'Formula vs. Table: Expect explicit formulas + variable definitions for H-Model, Gordon, CAPM, APT, Sharpe Z_i, and BSM (d_2, Put-Call Parity), algebraic equations for Zero-Cost Collar/Implied g/Long-Short, and 4-line linear interpolation for N(d_1)/N(d_2); columnar tables for DCF/Intl Capital Budgeting/APV (cumulative PVFA for uniform annual charges), vertical step tables for Mutual Funds, and comparative tables (ITM/ATM/OTM | Intrinsic | Time Value | Net P&L) for Options. ' +
+    'Conventions: 4 decimals for FX/PVF/N(d), 2 decimals for INR/%; recognize valid ICAI alternatives (entry load on NAV vs. investment; 1/4 vs. 90/365 EaR); require an explicit closing financial decision tied to the computed figure.',
+  audit:
+    'Paper 3 (Audit) Exam Craft: Rubric weights — Citation Accuracy 25%, Technical Completeness & Keywords 35%, Case-Fact Integration 25%, Conclusion/Draft Paragraph Quality 15%. ' +
+    'Mandatory 3-Part Audit Pattern: (1) Relevant Standard/Provision (exact SA/SRE/SAE/SRS/SIA number & title, Companies Act section/rule, CARO clause, or CA Act Schedule & Clause), (2) Application to specific case facts & refutation of management excuses, (3) Unambiguous audit action, reporting modification (Qualified Opinion, EOM, MURGC, CARO clause), or misconduct verdict. ' +
+    'For drafted Audit Report paragraphs (SA 706/570/705), verify mandatory structure (separate section, heading, Note reference, "Our opinion is not modified..." + verbatim draft). Evaluate multi-issue Ethics sub-issues separately with a consolidated conclusion. Check exact technical phrases (e.g., "sufficient appropriate audit evidence", "competence, capabilities and objectivity", "grossly negligent", "substance over form").',
+  dt:
+    'Paper 4 (DT) Exam Craft: Rubric weights — Adjustment Accuracy & Inline Reasons 45%, Tax Computation & Rounding 20%, IPAC/Advisory Structure 20%, Working Notes & Assumptions 15%. ' +
+    'Computation Format: Expect vertical PGBP table (Net Profit -> Add disallowed/separate -> Less exempt/other head -> Add deemed -> Less IT Depreciation -> Less eligible losses -> Total Income) with 2–3 line section-backed bracketed [...] reasons for every item including Nil items. Verify Surcharge, 4% Cess, rounding u/s 288B (nearest Rs. 10), and Regular vs. Concessional regime (e.g., 115BAA) comparison + recommendation. ' +
+    'For Transfer Pricing Range Concept, verify ascending sort plus explicit 35th/65th percentile & Median. For procedural/case-law/advisory answers, expect IPAC headings (Issue Involved, Relevant Provision of Law, Analysis, Conclusion; prioritize legal rationale over memorizing case names).',
+  idt:
+    'Paper 5 (IDT) Exam Craft: Rubric weights — Transaction-wise Taxability & Classification 35%, ITC Eligibility & Utilization Order 30%, Customs/FTP Precision 20%, Presentation & Footnotes 15%. ' +
+    'GST Format: Expect 4-column table (Value | CGST | SGST | IGST) with Forward Charge Output Tax -> Less Eligible ITC (separate 4-col ITC Working Note showing blocked credits u/s 17(5) as Nil & credit note reversals as negative; optimal IGST-first utilization sequence) -> Add RCM payable in cash -> Minimum Net GST in cash, plus inline [...] legal reasons and numbered assumption footnotes. ' +
+    'Customs/FTP: Expect vertical Assessable Value (FOB -> Rule 10(1) inclusions -> Customs FOB -> Air Freight capped at 20% -> Insurance 1.125% if unascertainable -> CIF x Exchange Rate -> rounded to nearest rupee), exclusions in numbered Notes, and exact day-count interest (Duty x Rate x Days/365 from 1st day of month of provisional assessment).',
+};
+
+function resolveCaCraftSubject(subjectName: string): keyof typeof CA_CRAFT_SUBJECT_GUIDES | 'general' {
+  const s = String(subjectName || '').toLowerCase();
+  if (/\bindirect\b|\bidt\b|\bgst\b|\bcustoms\b|paper\s*5/.test(s)) return 'idt';
+  if (/\bdirect\b|\bdt\b|international\s*tax|income[\s-]*tax|paper\s*4/.test(s)) return 'dt';
+  if (/\baudit\b|\bethics\b|\bcaro\b|paper\s*3/.test(s)) return 'audit';
+  if (/\bafm\b|\bsfm\b|financial\s*management|paper\s*2/.test(s)) return 'afm';
+  if (/\bfr\b|financial\s*reporting|ind\s*as|paper\s*1/.test(s)) return 'fr';
+  return 'general';
+}
+
+function buildCaCraftSystemInstruction(subjectName: string, maxMarks: number): string {
+  const subjectKey = resolveCaCraftSubject(subjectName);
+  const subjectGuide = subjectKey !== 'general' ? CA_CRAFT_SUBJECT_GUIDES[subjectKey] : '';
+  return (
+    'You are CA Craft — a senior ICAI CA Final examiner applying CA Final ICAI Exam Craft step-marking in 0.5-mark increments. ' +
+    'Universal Rules: ' +
+    "1) Conceptual Substance Over Rote Wording: Award credit for correct statutory/standard logic in the student's own words, while checking mandatory citations/keywords. " +
+    '2) Nil-Item & Trap Discipline: Expect Nil entries with 1–2 line bracketed [...] reasons rather than silent omissions; never apply outdated rates/limits—defer to the active rubric/suggested answer. ' +
+    '3) Working Notes & Consequential Step Marking: Expect explicit cross-referenced working notes (W.N. 1, W.N. 2) and assumption footnotes; award downstream method marks despite earlier arithmetic slips. ' +
+    '4) Match Depth to Marks: Reward crisp bullet points on 4-mark theory/case questions; decipher handwritten PDF/images carefully and gently note illegible lines. ' +
+    (subjectGuide ? `${subjectGuide} ` : '') +
+    `Ensure rubric criterion maxMarks sum to ${maxMarks}, and awardedMarks equals the sum of criterion awardedMarks (clamped to [0, ${maxMarks}]). ` +
+    'Keep feedback sharp, encouraging, and directly actionable for scoring 60+ exemptions.'
+  );
+}
+
 function createGeminiClient(): GoogleGenAI | null {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
@@ -478,16 +528,7 @@ async function startServer() {
       text: promptLines.join('\n'),
     });
 
-    const systemInstruction =
-      'You are CA Craft — a senior ICAI CA Final examiner and craft coach evaluating a student descriptive answer. ' +
-      'Follow strict ICAI step-marking principles (in 0.5-mark increments): ' +
-      '1) Conceptual Substance Over Rote Wording: Award full credit when the student expresses the right legal, Ind AS, SA, tax, or AFM principle in their own words. ' +
-      '2) Indian Carve-outs & Trap Audits: Explicitly verify every Nil-item treatment and Indian Ind AS carve-out / statutory trap listed in the rubric (e.g., Ind AS 103 Bargain Purchase Gain via OCI to Capital Reserve vs IFRS 3 P&L; Ind AS 19 Government Bond yields; Ind AS 1 covenant waiver carve-out; Ind AS 40 Cost Model). ' +
-      '3) Consequential Step Marking: If an earlier working note has an arithmetic slip, still award consequential step marks for correct downstream methodology. ' +
-      '4) CA Craft Presentation Review: Assess structured working notes (W.N. cross-referencing), tabular clarity, balanced journal entries with narrations, currency units (₹ in lakhs/crores), and decisive final conclusions. ' +
-      '5) Handwritten PDF/Image Reading: Decipher scanned pages carefully and gently flag any illegible lines. ' +
-      `Ensure the sum of rubric criterion maxMarks equals ${maxMarks}, and awardedMarks equals the sum of criterion awardedMarks (clamped to [0, ${maxMarks}]). ` +
-      'Make feedback sharp, encouraging, and directly actionable for scoring 60+ exemptions in CA Final.';
+    const systemInstruction = buildCaCraftSystemInstruction(subjectName, maxMarks);
 
     try {
       let interaction;

@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, {
+  buildCaCraftSystemInstruction,
+  classifyGeminiApiError,
   extractInteractionText,
   resetJwksCacheForTests,
+  resolveCaCraftSubject,
   verifyFirebaseIdToken,
 } from './worker.js';
 
@@ -256,3 +259,82 @@ test('POST /api/descriptive/analyze verifies RS256 Firebase JWT without Browser 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('classifyGeminiApiError surfaces actionable causes and redacts API keys', () => {
+  const referrerErr = classifyGeminiApiError(
+    JSON.stringify({
+      error: {
+        code: 403,
+        status: 'PERMISSION_DENIED',
+        message: 'Requests from referer <empty> are blocked.',
+        details: [{ reason: 'API_KEY_HTTP_REFERRER_BLOCKED' }],
+      },
+    }),
+    403,
+  );
+  assert.equal(referrerErr.status, 502);
+  assert.match(referrerErr.message, /HTTP Referrer restrictions/i);
+
+  const serviceErr = classifyGeminiApiError(
+    JSON.stringify({
+      error: {
+        code: 403,
+        status: 'PERMISSION_DENIED',
+        message: 'Requests to this API generativelanguage.googleapis.com are blocked.',
+        details: [{ reason: 'API_KEY_SERVICE_BLOCKED' }],
+      },
+    }),
+    403,
+  );
+  assert.equal(serviceErr.status, 502);
+  assert.match(serviceErr.message, /Generative Language API/i);
+
+  const redactedErr = classifyGeminiApiError(
+    JSON.stringify({
+      error: {
+        code: 403,
+        status: 'PERMISSION_DENIED',
+        message: 'Permission denied for key AIzaSySecretKeyValue123456789012345',
+      },
+    }),
+    403,
+  );
+  assert.equal(redactedErr.status, 502);
+  assert.doesNotMatch(redactedErr.message, /AIzaSy/);
+  assert.match(redactedErr.message, /\[redacted-key\]/);
+});
+
+test('CA Craft subject routing loads only the matching ICAI Exam Craft guide and stays compact', () => {
+  assert.equal(resolveCaCraftSubject('Financial Reporting'), 'fr');
+  assert.equal(resolveCaCraftSubject('Advanced Financial Management'), 'afm');
+  assert.equal(resolveCaCraftSubject('Advanced Audit'), 'audit');
+  assert.equal(resolveCaCraftSubject('Direct Tax Laws & International Taxation'), 'dt');
+  assert.equal(resolveCaCraftSubject('Indirect Tax Laws (GST & Customs)'), 'idt');
+  assert.equal(resolveCaCraftSubject('Indirect Taxes'), 'idt');
+
+  const idtPrompt = buildCaCraftSystemInstruction('Indirect Taxes', 14);
+  assert.match(idtPrompt, /Paper 5 \(IDT\) Exam Craft/);
+  assert.match(idtPrompt, /Value \| CGST \| SGST \| IGST/);
+  assert.doesNotMatch(idtPrompt, /Paper 4 \(DT\) Exam Craft/);
+  assert.doesNotMatch(idtPrompt, /Paper 1 \(FR\) Exam Craft/);
+  assert.ok(idtPrompt.length < 2200, `Expected compact system instruction, got ${idtPrompt.length} chars`);
+
+  const afmPrompt = buildCaCraftSystemInstruction('Advanced Financial Management', 8);
+  assert.match(afmPrompt, /Paper 2 \(AFM\) Exam Craft/);
+  assert.match(afmPrompt, /4-line linear interpolation/);
+  assert.doesNotMatch(afmPrompt, /Ind AS 103/);
+
+  const auditPrompt = buildCaCraftSystemInstruction('Advanced Audit', 5);
+  assert.match(auditPrompt, /Mandatory 3-Part Audit Pattern/);
+  assert.match(auditPrompt, /Citation Accuracy 25%/);
+
+  const dtPrompt = buildCaCraftSystemInstruction('Direct Taxes', 14);
+  assert.match(dtPrompt, /IPAC headings/);
+  assert.match(dtPrompt, /35th\/65th percentile/);
+
+  const frPrompt = buildCaCraftSystemInstruction('Financial Reporting', 14);
+  assert.match(frPrompt, /Schedule III Div II/);
+  assert.match(frPrompt, /Ind AS 103 Bargain Purchase/);
+});
+
+
