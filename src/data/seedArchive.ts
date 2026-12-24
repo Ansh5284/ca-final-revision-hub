@@ -1,4 +1,4 @@
-import { SUBJECT_MAP } from '../config/driveConfig';
+import { SUBJECT_MAP, getIcaiStudyMaterialUrl } from '../config/driveConfig';
 import type {
   ChapterGroup,
   ChapterSectionKind,
@@ -30,15 +30,21 @@ function buildChapter(
       ? `ch-${chapterNumber}`
       : `sec-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`);
 
-  const fullArtifacts: RevisionArtifact[] = artifacts.map((item) => ({
-    ...item,
-    subjectId,
-    chapterKey,
-    chapterNumber,
-    chapterTitle: title,
-    source: 'demo',
-    drivePreviewUrl: null,
-  }));
+  const fullArtifacts: RevisionArtifact[] = artifacts.map((item) => {
+    const isUnhostableModule = item.category === 'module';
+    return {
+      ...item,
+      subjectId,
+      chapterKey,
+      chapterNumber,
+      chapterTitle: title,
+      source: 'demo',
+      sizeBytes: isUnhostableModule ? null : item.sizeBytes,
+      drivePreviewUrl: null,
+      externalRedirectUrl: isUnhostableModule ? getIcaiStudyMaterialUrl(subjectId) : null,
+      demoContent: isUnhostableModule ? undefined : item.demoContent,
+    };
+  });
 
   const modules = fullArtifacts.filter(
     (a) => a.category === 'module' || a.category === 'suggested_answers',

@@ -126,6 +126,18 @@ export const SUBJECT_MAP: Record<SubjectId, SubjectMeta> = SUBJECTS.reduce(
   {} as Record<SubjectId, SubjectMeta>,
 );
 
+export const ICAI_STUDY_MATERIAL_URLS: Record<SubjectId, string> = {
+  fr: 'https://www.icai.org/post/sm-final-p1-may2027',
+  afm: 'https://www.icai.org/post/sm-final-p2-may2026',
+  audit: 'https://www.icai.org/post/sm-final-p3-may2027',
+  dt: 'https://www.icai.org/post/sm-final-p4-may2027',
+  idt: 'https://www.icai.org/post/sm-final-p5-may2027',
+};
+
+export function getIcaiStudyMaterialUrl(subjectId: SubjectId): string {
+  return ICAI_STUDY_MATERIAL_URLS[subjectId] || ICAI_STUDY_MATERIAL_URLS.fr;
+}
+
 export function hasPublicDriveConfiguration(): boolean {
   if (!DRIVE_CONFIG.apiKey.trim()) return false;
   if (DRIVE_CONFIG.rootFolderId.trim()) return true;

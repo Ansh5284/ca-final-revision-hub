@@ -367,3 +367,58 @@ test('discovers Audio Overviews, Video Overviews, and media playback files insid
   assert.equal(classifyArtifact(rawItems[3]), 'video');
 });
 
+test('marks all module PDFs as unhostable with subject-specific official ICAI redirect URLs while preserving chapter and companion folder parsing', () => {
+  const expectedUrls = {
+    fr: 'https://www.icai.org/post/sm-final-p1-may2027',
+    afm: 'https://www.icai.org/post/sm-final-p2-may2026',
+    audit: 'https://www.icai.org/post/sm-final-p3-may2027',
+    dt: 'https://www.icai.org/post/sm-final-p4-may2027',
+    idt: 'https://www.icai.org/post/sm-final-p5-may2027',
+  } as const;
+
+  (Object.keys(expectedUrls) as Array<keyof typeof expectedUrls>).forEach((subjectId) => {
+    const rawItems: DriveRawItem[] = [
+      {
+        id: `${subjectId}-mod-1`,
+        name: 'Chapter 1 Core Concepts Module.pdf',
+        mimeType: 'application/pdf',
+        size: '4500000',
+        pathSegments: ['1. Modules'],
+      },
+      {
+        id: `${subjectId}-slides-1`,
+        name: 'Chapter 1 Core Concepts Slides.pdf',
+        mimeType: 'application/pdf',
+        size: '1200000',
+        pathSegments: ['3. Revisions', 'Chapter 1 Core Concepts'],
+      },
+      {
+        id: `${subjectId}-info-1`,
+        name: 'Chapter 1 Core Concepts Infographic.png',
+        mimeType: 'image/png',
+        size: '600000',
+        pathSegments: ['3. Revisions', 'Chapter 1 Core Concepts'],
+      },
+    ];
+
+    const { chapters } = normalizeDriveTreeToChapters(subjectId, rawItems, 'drive_public');
+    assert.equal(chapters.length, 1);
+    assert.equal(chapters[0].chapterNumber, 1);
+    assert.equal(chapters[0].modules.length, 1);
+    assert.equal(chapters[0].slides.length, 1);
+    assert.equal(chapters[0].infographics.length, 1);
+
+    const mod = chapters[0].modules[0];
+    assert.equal(mod.drivePreviewUrl, null, `${subjectId} module must never expose a Drive preview URL`);
+    assert.equal(mod.sizeBytes, null);
+    assert.equal(mod.externalRedirectUrl, expectedUrls[subjectId]);
+
+    // Companion slides and infographics remain hostable/previewable
+    assert.ok(chapters[0].slides[0].drivePreviewUrl?.includes(`${subjectId}-slides-1`));
+    assert.equal(chapters[0].slides[0].externalRedirectUrl, null);
+    assert.ok(chapters[0].infographics[0].drivePreviewUrl?.includes(`${subjectId}-info-1`));
+    assert.equal(chapters[0].infographics[0].externalRedirectUrl, null);
+  });
+});
+
+

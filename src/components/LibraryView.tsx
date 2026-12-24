@@ -4,6 +4,7 @@ import {
   BookOpen,
   Check,
   ClipboardCheck,
+  ExternalLink,
   Eye,
   FileText,
   Film,
@@ -21,6 +22,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import { getIcaiStudyMaterialUrl } from '../config/driveConfig';
 import type {
   ChapterGroup,
   RevisionArtifact,
@@ -157,8 +159,12 @@ function MaterialCard({
   const sizeLabel = formatFileSize(artifact.sizeBytes);
   const isAudio = artifact.category === 'audio';
   const isMedia = isAudio || artifact.category === 'video';
+  const externalModuleUrl =
+    artifact.category === 'module'
+      ? artifact.externalRedirectUrl || getIcaiStudyMaterialUrl(artifact.subjectId)
+      : null;
   const durationLabel = artifact.demoContent?.durationLabel;
-  const isActive = isAudio ? isPlayingAudio : isOpen;
+  const isActive = externalModuleUrl ? false : isAudio ? isPlayingAudio : isOpen;
 
   const actionLabel = isAudio
     ? isPlayingAudio
@@ -194,21 +200,48 @@ function MaterialCard({
             {artifact.title}
           </h4>
           <p className="text-xs text-slate-500 mt-1 tabular-nums truncate">
-            <span>{visual.label}</span>
-            {durationLabel && (
+            {externalModuleUrl ? (
               <>
+                <span>ICAI Study Module</span>
                 <span aria-hidden="true"> · </span>
-                <span className="font-mono">{durationLabel}</span>
+                <span className="font-mono text-[#2563EB]">icai.org</span>
+                {artifact.subTopic ? ` · ${artifact.subTopic}` : ''}
+              </>
+            ) : (
+              <>
+                <span>{visual.label}</span>
+                {durationLabel && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <span className="font-mono">{durationLabel}</span>
+                  </>
+                )}
+                <span aria-hidden="true"> · </span>
+                <span className="font-mono">{sizeLabel}</span>
+                {artifact.subTopic ? ` · ${artifact.subTopic}` : ''}
               </>
             )}
-            <span aria-hidden="true"> · </span>
-            <span className="font-mono">{sizeLabel}</span>
-            {artifact.subTopic ? ` · ${artifact.subTopic}` : ''}
           </p>
         </div>
       </div>
 
-      {isAudio && onQueueAudio ? (
+      {externalModuleUrl ? (
+        <a
+          href={externalModuleUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${artifact.title} on official ICAI portal`}
+          title="ICAI study modules are not hosted here — opens official ICAI Study Material page"
+          className={`w-full py-2 px-3 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+            variant === 'related'
+              ? 'bg-slate-50 hover:bg-[#EFF6FF] text-[#2563EB] border border-slate-200 hover:border-blue-200'
+              : 'bg-slate-900 hover:bg-slate-800 text-white'
+          }`}
+        >
+          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Open on ICAI</span>
+        </a>
+      ) : isAudio && onQueueAudio ? (
         <div className="flex items-center gap-2">
           <button
             type="button"

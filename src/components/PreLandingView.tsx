@@ -98,10 +98,11 @@ export function PreLandingView({
             Thank you for visiting the CA Final Revision Hub.
           </h1>
           <p className="text-sm sm:text-[15px] leading-relaxed text-slate-600">
-            This web app brings together chapter-wise study modules, revision slide decks,
-            infographics, background audio revisions with queueing, weekly MCQ pop quizzes, and a
-            doubt community into one view-only revision workspace. Sign in with your Google account
-            to access the revision library, save quiz progress, and participate in discussions.
+            This web app brings together chapter-wise official ICAI study material links, revision
+            slide decks, infographics, background audio revisions with queueing, weekly MCQ pop
+            quizzes, and a doubt community into one view-only revision workspace. Sign in with your
+            Google account to access the revision library, save quiz progress, and participate in
+            discussions.
           </p>
         </section>
 
@@ -192,11 +193,14 @@ export function PreLandingView({
           <div className="space-y-1">
             <h2 className="text-sm font-bold text-amber-950">Important Disclaimer</h2>
             <p className="text-sm leading-relaxed text-amber-900/90">
-              All revision slides, infographics, audio overviews, quizzes, and notes hosted here are
-              personal study notes created with the help of AI and may contain occasional errors or
-              omissions. They should <strong>not</strong> be solely relied upon for CA Final exam
-              preparation—please use them strictly for <strong>quick revision purposes</strong>{' '}
-              alongside official ICAI study material.
+              Official ICAI study modules are copyrighted by ICAI and are{' '}
+              <strong>not hosted on this website</strong>—module links redirect directly to official{' '}
+              <span className="font-mono">icai.org</span> pages. All revision slides, infographics,
+              audio overviews, quizzes, and notes hosted here are personal study notes created with
+              the help of AI and may contain occasional errors or omissions. They should{' '}
+              <strong>not</strong> be solely relied upon for CA Final exam preparation—please use
+              them strictly for <strong>quick revision purposes</strong> alongside official ICAI
+              study material.
             </p>
           </div>
         </section>

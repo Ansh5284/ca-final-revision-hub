@@ -28,7 +28,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type { ChapterGroup, RevisionArtifact, ViewerWindowInstance } from '../types/archive';
-import { DRIVE_CONFIG } from '../config/driveConfig';
+import { DRIVE_CONFIG, getIcaiStudyMaterialUrl } from '../config/driveConfig';
 import { getAccessToken } from '../services/googleAuth';
 import { DEFAULT_AUDIO_PLAYBACK_SPEED } from '../utils/audioQueue';
 import { getAdjacentArtifact } from '../utils/viewerNavigation';
@@ -835,12 +835,25 @@ export function ProtectedViewerWindow({
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [railOpen, setRailOpen] = useState(() => standaloneMode || isMaximized || width >= 760);
 
+  const externalModuleUrl =
+    artifact.category === 'module'
+      ? artifact.externalRedirectUrl || getIcaiStudyMaterialUrl(artifact.subjectId)
+      : null;
+
   const prevArtifact = useMemo(
-    () => getAdjacentArtifact(chapter.allArtifacts, artifact.id, 'prev', { skipAudio: true }),
+    () =>
+      getAdjacentArtifact(chapter.allArtifacts, artifact.id, 'prev', {
+        skipAudio: true,
+        skipExternalModules: true,
+      }),
     [chapter.allArtifacts, artifact.id],
   );
   const nextArtifact = useMemo(
-    () => getAdjacentArtifact(chapter.allArtifacts, artifact.id, 'next', { skipAudio: true }),
+    () =>
+      getAdjacentArtifact(chapter.allArtifacts, artifact.id, 'next', {
+        skipAudio: true,
+        skipExternalModules: true,
+      }),
     [chapter.allArtifacts, artifact.id],
   );
 
@@ -1224,7 +1237,7 @@ export function ProtectedViewerWindow({
             </button>
           )}
 
-          {!standaloneMode && (
+          {!standaloneMode && !externalModuleUrl && (
             <a
               href={standaloneUrl}
               target="_blank"
@@ -1314,7 +1327,33 @@ export function ProtectedViewerWindow({
           ref={bodyScrollRef}
           className="flex-1 min-h-0 overflow-auto relative bg-slate-100 p-3 sm:p-5"
         >
-          {artifact.drivePreviewUrl && artifact.category === 'audio' ? (
+          {externalModuleUrl ? (
+            <div className="mx-auto max-w-xl bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 text-center space-y-4 shadow-xs my-6">
+              <div className="w-12 h-12 rounded-xl bg-[#EFF6FF] text-[#2563EB] mx-auto flex items-center justify-center">
+                <BookOpen className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-[#2563EB] uppercase tracking-wider">
+                  Official ICAI Study Material
+                </p>
+                <h3 className="text-lg font-bold text-slate-900">{artifact.title}</h3>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  ICAI holds copyright over official study modules, so module PDFs are not hosted or
+                  embedded on this website. Access the official module directly on the ICAI BoS
+                  Knowledge Portal.
+                </p>
+              </div>
+              <a
+                href={externalModuleUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                <span>Open on Official ICAI Portal</span>
+              </a>
+            </div>
+          ) : artifact.drivePreviewUrl && artifact.category === 'audio' ? (
             <LiveDriveAudioPlayer artifact={artifact} isInteracting={isInteracting} />
           ) : artifact.drivePreviewUrl ? (
             <div className="relative w-full h-full min-h-[360px] bg-white rounded-xl overflow-hidden border border-slate-200">
@@ -1467,6 +1506,36 @@ export function ProtectedViewerWindow({
               {siblingFiles.map((sib) => {
                 const isCurrent = sib.id === artifact.id;
                 const isAudioSibling = sib.category === 'audio';
+                const sibExternalUrl =
+                  sib.category === 'module'
+                    ? sib.externalRedirectUrl || getIcaiStudyMaterialUrl(sib.subjectId)
+                    : null;
+
+                if (sibExternalUrl) {
+                  return (
+                    <a
+                      key={sib.id}
+                      href={sibExternalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Open ${sib.title} on official ICAI portal`}
+                      className="rounded-xl border transition-colors flex items-start gap-2 p-2.5 min-w-0 bg-slate-50 text-slate-800 border-slate-200 hover:border-blue-200 hover:bg-[#EFF6FF]/60"
+                    >
+                      <span className="mt-0.5 shrink-0 text-[#2563EB]" aria-hidden="true">
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold leading-snug line-clamp-2">
+                          {sib.title}
+                        </span>
+                        <span className="block text-[11px] mt-0.5 text-[#2563EB] font-medium">
+                          Open on ICAI
+                        </span>
+                      </span>
+                    </a>
+                  );
+                }
+
                 return (
                   <div
                     key={sib.id}

@@ -61,8 +61,10 @@ export interface RevisionArtifact {
   subTopic?: string | null;
   sizeBytes: number | null;
   modifiedTime?: string;
-  /** View-only Google Drive preview URL (streams unlimited file sizes including PDF, slides, images, audio & video without downloading) */
+  /** View-only Google Drive preview URL (null for unhostable ICAI module PDFs) */
   drivePreviewUrl: string | null;
+  /** External official portal URL (e.g., ICAI BOS Study Material page) when the file is intentionally not hosted here */
+  externalRedirectUrl?: string | null;
   source: 'drive_public' | 'drive_oauth' | 'demo';
   /** Rich local demo preview payload used only when live Drive folders are not yet linked */
   demoContent?: {

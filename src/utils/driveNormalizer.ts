@@ -1,3 +1,4 @@
+import { getIcaiStudyMaterialUrl } from '../config/driveConfig';
 import type {
   ArtifactCategory,
   ChapterGroup,
@@ -824,6 +825,7 @@ export function normalizeDriveTreeToChapters(
     const standards = extractStandards(combinedText);
     const inferred = inferChapter(item.name, item.pathSegments, standards, subjectId);
 
+    const isUnhostableModule = category === 'module';
     const artifact: RevisionArtifact = {
       id: item.id,
       subjectId,
@@ -837,9 +839,11 @@ export function normalizeDriveTreeToChapters(
       standards,
       folderBreadcrumb: item.pathSegments,
       subTopic: inferred.subTopic,
-      sizeBytes: item.size ? Number(item.size) || null : null,
+      sizeBytes: isUnhostableModule ? null : item.size ? Number(item.size) || null : null,
       modifiedTime: item.modifiedTime,
-      drivePreviewUrl: source === 'demo' ? null : buildDrivePreviewUrl(item.id),
+      // Never expose or embed Drive preview URLs for ICAI study modules; redirect to official ICAI portal instead
+      drivePreviewUrl: isUnhostableModule || source === 'demo' ? null : buildDrivePreviewUrl(item.id),
+      externalRedirectUrl: isUnhostableModule ? getIcaiStudyMaterialUrl(subjectId) : null,
       source,
     };
 

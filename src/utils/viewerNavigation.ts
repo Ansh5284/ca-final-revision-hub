@@ -8,12 +8,17 @@ export function getAdjacentArtifact(
   artifacts: RevisionArtifact[],
   currentId: string,
   direction: 'prev' | 'next',
-  options: { skipAudio?: boolean; wrap?: boolean } = {},
+  options: { skipAudio?: boolean; skipExternalModules?: boolean; wrap?: boolean } = {},
 ): RevisionArtifact | null {
-  const { skipAudio = true, wrap = true } = options;
-  const pool = skipAudio
-    ? artifacts.filter((a) => a.category !== 'audio' || a.id === currentId)
-    : artifacts;
+  const { skipAudio = true, skipExternalModules = true, wrap = true } = options;
+  const pool = artifacts.filter((a) => {
+    if (a.id === currentId) return true;
+    if (skipAudio && a.category === 'audio') return false;
+    if (skipExternalModules && (a.category === 'module' || Boolean(a.externalRedirectUrl))) {
+      return false;
+    }
+    return true;
+  });
 
   if (pool.length <= 1) return null;
 

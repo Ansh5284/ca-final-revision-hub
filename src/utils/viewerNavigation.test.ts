@@ -23,15 +23,23 @@ function makeArtifact(overrides: Partial<RevisionArtifact>): RevisionArtifact {
   };
 }
 
-test('getAdjacentArtifact cycles visual artifacts cleanly and skips audio by default', () => {
-  const mod = makeArtifact({ id: 'mod-1', category: 'module' });
+test('getAdjacentArtifact cycles visual artifacts cleanly and skips audio and unhostable modules by default', () => {
+  const mod = makeArtifact({
+    id: 'mod-1',
+    category: 'module',
+    externalRedirectUrl: 'https://www.icai.org/post/sm-final-p1-may2027',
+  });
   const audio = makeArtifact({ id: 'aud-1', category: 'audio', mimeType: 'audio/mpeg' });
   const slides = makeArtifact({ id: 'sld-1', category: 'slides' });
-  const list = [mod, audio, slides];
+  const info = makeArtifact({ id: 'inf-1', category: 'infographic' });
+  const list = [mod, audio, slides, info];
 
-  assert.equal(getAdjacentArtifact(list, 'mod-1', 'next')?.id, 'sld-1');
-  assert.equal(getAdjacentArtifact(list, 'sld-1', 'next')?.id, 'mod-1');
-  assert.equal(getAdjacentArtifact(list, 'mod-1', 'prev')?.id, 'sld-1');
-  assert.equal(getAdjacentArtifact(list, 'mod-1', 'next', { skipAudio: false })?.id, 'aud-1');
-  assert.equal(getAdjacentArtifact(list, 'sld-1', 'next', { wrap: false }), null);
+  assert.equal(getAdjacentArtifact(list, 'sld-1', 'next')?.id, 'inf-1');
+  assert.equal(getAdjacentArtifact(list, 'inf-1', 'next')?.id, 'sld-1');
+  assert.equal(getAdjacentArtifact(list, 'sld-1', 'prev')?.id, 'inf-1');
+  assert.equal(
+    getAdjacentArtifact(list, 'sld-1', 'prev', { skipAudio: false, skipExternalModules: false })?.id,
+    'aud-1',
+  );
+  assert.equal(getAdjacentArtifact(list, 'inf-1', 'next', { wrap: false }), null);
 });
