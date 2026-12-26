@@ -195,7 +195,8 @@ export function PreLandingView({
             <p className="text-sm leading-relaxed text-amber-900/90">
               Official ICAI study modules are copyrighted by ICAI and are{' '}
               <strong>not hosted on this website</strong>—module links redirect directly to official{' '}
-              <span className="font-mono">icai.org</span> pages. All revision slides, infographics,
+              <span className="font-mono">icai.org</span> pages. This website does not copy or reporoduce ICAI content 
+              . Not affiliated with or endorsed by ICAI. All revision slides, infographics,
               audio overviews, quizzes, and notes hosted here are personal study notes created with
               the help of AI and may contain occasional errors or omissions. They should{' '}
               <strong>not</strong> be solely relied upon for CA Final exam preparation—please use
