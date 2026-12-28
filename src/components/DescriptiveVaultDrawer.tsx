@@ -343,11 +343,11 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
               {!evaluation ? (
                 <div className="py-12 text-center space-y-2">
                   <p className="text-sm font-semibold text-slate-800">
-                    No CA Craft evaluation yet for this page
+                    No AI evaluation yet for this page
                   </p>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto">
                     Write your answer on the canvas or upload your handwritten PDF / photos, then
-                    click Analyze with CA Craft AI for ICAI step-by-step scoring.
+                    click Analyze with Craft AI for step-by-step scoring.
                   </p>
                 </div>
               ) : (
@@ -356,7 +356,7 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                   <div className="flex items-baseline justify-between pb-4 border-b border-slate-200">
                     <div>
                       <p className="text-xs text-slate-500">
-                        CA Craft ICAI Examiner Assessment
+                        AI Assessment
                         {evaluatedAt ? ` · ${new Date(evaluatedAt).toLocaleTimeString()}` : ''}
                       </p>
                       <h3 className="text-base font-bold text-slate-900 mt-0.5">
@@ -449,7 +449,7 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                   {evaluation.icaiSuggestedApproach && (
                     <div className="space-y-1.5">
                       <h4 className="text-xs font-semibold text-slate-700">
-                        ICAI Suggested Approach
+                        Suggested Approach
                       </h4>
                       <p className="text-xs leading-relaxed text-slate-700 whitespace-pre-line">
                         {evaluation.icaiSuggestedApproach}
@@ -469,7 +469,7 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                   >
                     <span className="inline-flex items-center gap-2">
                       <BookOpen className="w-3.5 h-3.5 text-sky-700" />
-                      Reference ICAI Suggested Answer &amp; Working Notes
+                      Suggested Answer &amp; Working Notes
                     </span>
                     {showSuggestedSolution ? (
                       <ChevronUp className="w-4 h-4" />

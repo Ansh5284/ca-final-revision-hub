@@ -1665,7 +1665,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             className="p-6 bg-white border border-slate-200 rounded-xl space-y-4 max-w-2xl"
           >
             <div>
-              <h2 className="text-base font-bold text-slate-900">Paste Any ICAI / RTP / MTP Question</h2>
+              <h2 className="text-base font-bold text-slate-900">Paste Any Question</h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Timer automatically allocates {Math.round((Number(customMarks) || 8) * STANDARD_MINUTES_PER_MARK)}{' '}
                 minutes (2.5 min/mark).
