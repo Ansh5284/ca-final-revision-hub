@@ -12,6 +12,7 @@ import {
   Loader2,
   Lock,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Unlock,
   X,
@@ -21,12 +22,14 @@ import type {
   DescriptiveEvaluation,
   DescriptiveQuestion,
   EncryptedVaultEntryMeta,
+  PreparedAnswerAttachment,
 } from '../types/archive';
 import {
   decryptVaultEntryAttachments,
   decryptVaultEntryPayload,
   deleteEncryptedVaultEntry,
 } from '../services/descriptiveService';
+import { buildPreparedAttachmentsFromDecrypted } from '../utils/descriptiveVaultHydration';
 import { validateVaultPassphrase } from '../utils/vaultCrypto';
 
 interface DescriptiveVaultDrawerProps {
@@ -42,7 +45,16 @@ interface DescriptiveVaultDrawerProps {
   activeVaultKey: CryptoKey | null;
   onRequestUnlockVault: () => void;
   onRefreshVault: () => Promise<void>;
-  onLoadDecryptedIntoStudio: (payload: DecryptedVaultPayload) => void;
+  onLoadDecryptedIntoStudio: (
+    payload: DecryptedVaultPayload,
+    restoredAttachments: PreparedAnswerAttachment[],
+    entry: EncryptedVaultEntryMeta,
+  ) => void;
+  onAnalyzeDecryptedInStudio?: (
+    payload: DecryptedVaultPayload,
+    restoredAttachments: PreparedAnswerAttachment[],
+    entry: EncryptedVaultEntryMeta,
+  ) => void;
 }
 
 export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
@@ -59,11 +71,13 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
   onRequestUnlockVault,
   onRefreshVault,
   onLoadDecryptedIntoStudio,
+  onAnalyzeDecryptedInStudio,
 }) => {
   const [tab, setTab] = useState<'report' | 'vault'>(initialTab);
   const [decryptedMap, setDecryptedMap] = useState<Record<string, DecryptedVaultPayload>>({});
   const [failedAutoIds, setFailedAutoIds] = useState<Record<string, boolean>>({});
   const [decryptingId, setDecryptingId] = useState<string | null>(null);
+  const [loadingStudioId, setLoadingStudioId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [showSuggestedSolution, setShowSuggestedSolution] = useState(false);
@@ -211,6 +225,54 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
       );
     } finally {
       setDecryptingId(null);
+    }
+  };
+
+  const handleOpenInStudio = async (
+    entry: EncryptedVaultEntryMeta,
+    dec: DecryptedVaultPayload,
+    autoAnalyze: boolean,
+  ) => {
+    if (!communityUser) return;
+    const hasFiles = dec.attachmentsMeta.length > 0;
+    if (hasFiles && entry.encryptionAlgo === 'AES-256-GCM-WRAPPED' && !activeVaultKey) {
+      onRequestUnlockVault();
+      return;
+    }
+
+    setLoadingStudioId(entry.id);
+    setVaultError(null);
+    try {
+      let restoredAttachments: PreparedAnswerAttachment[] = [];
+      if (hasFiles) {
+        const legacyPass = legacyPassByEntryId[entry.id];
+        const decryptedFiles = await decryptVaultEntryAttachments({
+          entry,
+          payload: dec,
+          user: communityUser,
+          vaultKey: activeVaultKey,
+          legacyPassphrase: legacyPass,
+        });
+        restoredAttachments = buildPreparedAttachmentsFromDecrypted(decryptedFiles, entry.id, {
+          savedAtIso: dec.savedAt,
+          createObjectUrl: (blob) => URL.createObjectURL(blob),
+        });
+      }
+
+      if (autoAnalyze && onAnalyzeDecryptedInStudio) {
+        onAnalyzeDecryptedInStudio(dec, restoredAttachments, entry);
+      } else {
+        onLoadDecryptedIntoStudio(dec, restoredAttachments, entry);
+      }
+      onClose();
+    } catch (err) {
+      setVaultError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load the saved PDF/files from your encrypted vault.',
+      );
+    } finally {
+      setLoadingStudioId(null);
     }
   };
 
@@ -639,21 +701,38 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                             <>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  onLoadDecryptedIntoStudio(dec);
-                                  onClose();
-                                }}
-                                className="px-2.5 py-1 text-xs font-medium bg-sky-600 text-white hover:bg-sky-700 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                disabled={loadingStudioId === entry.id || isBusy}
+                                onClick={() => void handleOpenInStudio(entry, dec, false)}
+                                className="px-2.5 py-1 text-xs font-medium bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
                               >
-                                <FileText className="w-3 h-3" />
-                                Load into Studio
+                                {loadingStudioId === entry.id ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <FileText className="w-3 h-3" />
+                                )}
+                                {loadingStudioId === entry.id ? 'Loading…' : 'Load into Studio'}
                               </button>
+                              {onAnalyzeDecryptedInStudio && (
+                                <button
+                                  type="button"
+                                  disabled={loadingStudioId === entry.id || isBusy}
+                                  onClick={() => void handleOpenInStudio(entry, dec, true)}
+                                  className="px-2.5 py-1 text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  {loadingStudioId === entry.id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Sparkles className="w-3 h-3" />
+                                  )}
+                                  {dec.evaluation ? 'Re-analyze with AI' : 'Analyze with AI'}
+                                </button>
+                              )}
                               {dec.attachmentsMeta.length > 0 && (
                                 <button
                                   type="button"
-                                  disabled={isBusy}
+                                  disabled={isBusy || loadingStudioId === entry.id}
                                   onClick={() => handleViewAttachments(entry)}
-                                  className="px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                  className="px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 disabled:opacity-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   {isBusy ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />

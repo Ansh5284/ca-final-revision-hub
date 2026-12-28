@@ -21,8 +21,9 @@ GitHub Pages only serves static files, so it cannot run the Node/Express server 
    - **`GEMINI_API_KEY`** → paste the free Gemini API key from Step 1.
    *(Firebase student sign-in tokens are verified cryptographically against Google's public Firebase keys for project `boxwood-victor-466510-f0`, so Browser API Key website restrictions will never block verification.)*
 3. *(Optional)* If you use a custom domain instead of `*.github.io`, add a plain-text variable **`ALLOWED_ORIGIN`** set to `https://your-custom-domain.com`.
-4. Click **Deploy** / **Save**.
-5. Quick check: open `https://<your-worker-url>/api/health` in your browser — you should see `{"ok":true,"service":"ca-final-descriptive-proxy"}`.
+4. *(Optional)* The worker uses `gemini-helium` as the primary model and automatically falls back to `gemini-3.5-flash-lite` on free-tier rate limits (`429 RESOURCE_EXHAUSTED`). You can override either via plain-text variables **`GEMINI_MODEL`** and **`GEMINI_FALLBACK_MODEL`**.
+5. Click **Deploy** / **Save**.
+6. Quick check: open `https://<your-worker-url>/api/health` in your browser — you should see `{"ok":true,"service":"ca-final-descriptive-proxy"}`.
 
 ## Step 4: Connect GitHub Pages to Your Worker
 1. Open your GitHub repository → **Settings → Secrets and variables → Actions**.
@@ -31,4 +32,4 @@ GitHub Pages only serves static files, so it cannot run the Node/Express server 
    - Value: `https://ca-final-ai-proxy.<your-subdomain>.workers.dev` *(no trailing slash)*
 3. Go to the **Actions** tab → select **Deploy CA Final Revision Vault to GitHub Pages** → click **Run workflow** (or push a commit to `main`).
 
-Once the workflow finishes, typed answers, PDF scans, and handwritten photos in your GitHub Pages Descriptive Answer Lab will evaluate using your free Cloudflare Worker + free Gemini API key.
+Once deployed, both single-question (`/api/descriptive/analyze`) and multi-question batch (`/api/descriptive/analyze-batch`, up to 10 questions / 14 MB combined PDF in 1 request) evaluations work on GitHub Pages with automatic Flash-Lite fallback.

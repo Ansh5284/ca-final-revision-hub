@@ -44,7 +44,13 @@ interface AnalyzeRequestBody {
 }
 
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_TOTAL_BINARY_BYTES = 8 * 1024 * 1024; // 8 MB decoded safety cap
+const MAX_TOTAL_BINARY_BYTES = 14 * 1024 * 1024; // 14 MB decoded safety cap (supports multi-question batch PDFs)
+const MAX_BATCH_QUESTIONS = 10;
+const PRIMARY_GEMINI_MODEL = (process.env.GEMINI_MODEL || '').trim() || 'gemini-helium';
+const FALLBACK_GEMINI_MODEL =
+  process.env.GEMINI_FALLBACK_MODEL !== undefined
+    ? process.env.GEMINI_FALLBACK_MODEL.trim()
+    : 'gemini-3.5-flash-lite';
 
 const FIREBASE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -299,10 +305,142 @@ const EVALUATION_JSON_SCHEMA = {
   ],
 };
 
+const BATCH_EVALUATION_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    results: {
+      type: 'array',
+      description: 'Ordered evaluation list, one object per submitted questionId.',
+      items: {
+        type: 'object',
+        properties: {
+          questionId: {
+            type: 'string',
+            description: 'Exact questionId copied verbatim from the prompt header.',
+          },
+          evaluation: EVALUATION_JSON_SCHEMA,
+        },
+        required: ['questionId', 'evaluation'],
+      },
+    },
+  },
+  required: ['results'],
+};
+
+type InteractionContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mime_type: string; data: string }
+  | { type: 'document'; mime_type: string; data: string };
+
+function isFallbackEligibleError(msg: string): boolean {
+  return (
+    msg.includes('429') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('503') ||
+    msg.includes('504') ||
+    msg.includes('UNAVAILABLE')
+  );
+}
+
+async function createInteractionWithFallback(params: {
+  ai: GoogleGenAI;
+  systemInstruction: string;
+  contentBlocks: InteractionContentBlock[];
+  schema: Record<string, unknown>;
+}) {
+  const tryModel = async (modelName: string) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await params.ai.interactions.create({
+          model: modelName,
+          system_instruction: params.systemInstruction,
+          input: params.contentBlocks,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: params.schema,
+          },
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isTransient = msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('timeout');
+        if (attempt === 0 && isTransient) {
+          await new Promise((resolve) => setTimeout(resolve, 900));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error('Gemini interaction failed after retries.');
+  };
+
+  try {
+    const interaction = await tryModel(PRIMARY_GEMINI_MODEL);
+    return { interaction, model: PRIMARY_GEMINI_MODEL, usedFallbackModel: false };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      FALLBACK_GEMINI_MODEL &&
+      FALLBACK_GEMINI_MODEL !== PRIMARY_GEMINI_MODEL &&
+      isFallbackEligibleError(msg)
+    ) {
+      const interaction = await tryModel(FALLBACK_GEMINI_MODEL);
+      return { interaction, model: FALLBACK_GEMINI_MODEL, usedFallbackModel: true };
+    }
+    throw err;
+  }
+}
+
+function sanitizeEvaluation(parsed: Record<string, unknown> | null | undefined, maxMarks: number) {
+  const p = parsed || {};
+  const rawRubric = Array.isArray(p.rubric) ? p.rubric : [];
+  const sanitizedRubric = rawRubric.slice(0, 10).map((rawItem) => {
+    const item = (rawItem || {}) as Record<string, unknown>;
+    const cMax = Math.max(0.5, Number(item.maxMarks) || 1);
+    const cAward = Math.min(cMax, Math.max(0, Number(item.awardedMarks) || 0));
+    const status =
+      item.status === 'met' || item.status === 'partial' || item.status === 'missed'
+        ? item.status
+        : cAward >= cMax
+          ? 'met'
+          : cAward > 0
+            ? 'partial'
+            : 'missed';
+    return {
+      criterion: String(item.criterion || 'Evaluation Criterion').slice(0, 200),
+      maxMarks: Number(cMax.toFixed(1)),
+      awardedMarks: Number(cAward.toFixed(1)),
+      status,
+      comment: String(item.comment || '').slice(0, 600),
+    };
+  });
+
+  const safeAwarded = Math.min(
+    maxMarks,
+    Math.max(0, Number((Number(p.awardedMarks) || 0).toFixed(1))),
+  );
+
+  return {
+    totalMarks: maxMarks,
+    awardedMarks: safeAwarded,
+    overallSummary: String(p.overallSummary || 'Evaluation completed.').slice(0, 1500),
+    presentationFeedback: String(p.presentationFeedback || '').slice(0, 1000),
+    missingConcepts: Array.isArray(p.missingConcepts)
+      ? p.missingConcepts
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .slice(0, 8)
+          .map((x) => x.trim().slice(0, 260))
+      : [],
+    rubric: sanitizedRubric,
+    icaiSuggestedApproach: String(p.icaiSuggestedApproach || '').slice(0, 2500),
+  };
+}
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '16mb' }));
+  app.use(express.json({ limit: '24mb' }));
 
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -531,31 +669,13 @@ async function startServer() {
     const systemInstruction = buildCaCraftSystemInstruction(subjectName, maxMarks);
 
     try {
-      let interaction;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          interaction = await ai.interactions.create({
-            model: 'gemini-helium',
-            system_instruction: systemInstruction,
-            input: contentBlocks,
-            store: false,
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: EVALUATION_JSON_SCHEMA,
-            },
-          });
-          break;
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          const isTransient = msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('timeout');
-          if (attempt === 0 && isTransient) {
-            await new Promise((resolve) => setTimeout(resolve, 900));
-            continue;
-          }
-          throw err;
-        }
-      }
+      const { interaction, model: usedModel, usedFallbackModel } =
+        await createInteractionWithFallback({
+          ai,
+          systemInstruction,
+          contentBlocks,
+          schema: EVALUATION_JSON_SCHEMA,
+        });
 
       const rawOutput = interaction?.output_text?.trim() || '';
       const rawJson = rawOutput.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
@@ -564,66 +684,12 @@ async function startServer() {
         return;
       }
 
-      const parsed = JSON.parse(rawJson) as {
-        totalMarks?: number;
-        awardedMarks?: number;
-        overallSummary?: string;
-        presentationFeedback?: string;
-        missingConcepts?: string[];
-        rubric?: Array<{
-          criterion?: string;
-          maxMarks?: number;
-          awardedMarks?: number;
-          status?: 'met' | 'partial' | 'missed';
-          comment?: string;
-        }>;
-        icaiSuggestedApproach?: string;
-      };
-
-      const sanitizedRubric = Array.isArray(parsed.rubric)
-        ? parsed.rubric.slice(0, 10).map((item) => {
-            const cMax = Math.max(0.5, Number(item.maxMarks) || 1);
-            const cAward = Math.min(cMax, Math.max(0, Number(item.awardedMarks) || 0));
-            const status =
-              item.status === 'met' || item.status === 'partial' || item.status === 'missed'
-                ? item.status
-                : cAward >= cMax
-                  ? 'met'
-                  : cAward > 0
-                    ? 'partial'
-                    : 'missed';
-            return {
-              criterion: String(item.criterion || 'Evaluation Criterion').slice(0, 200),
-              maxMarks: Number(cMax.toFixed(1)),
-              awardedMarks: Number(cAward.toFixed(1)),
-              status,
-              comment: String(item.comment || '').slice(0, 600),
-            };
-          })
-        : [];
-
-      const safeAwarded = Math.min(
-        maxMarks,
-        Math.max(0, Number((Number(parsed.awardedMarks) || 0).toFixed(1))),
-      );
-
+      const parsed = JSON.parse(rawJson) as Record<string, unknown>;
       res.json({
-        evaluation: {
-          totalMarks: maxMarks,
-          awardedMarks: safeAwarded,
-          overallSummary: String(parsed.overallSummary || 'Evaluation completed.').slice(0, 1500),
-          presentationFeedback: String(parsed.presentationFeedback || '').slice(0, 1000),
-          missingConcepts: Array.isArray(parsed.missingConcepts)
-            ? parsed.missingConcepts
-                .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
-                .slice(0, 8)
-                .map((x) => x.trim().slice(0, 260))
-            : [],
-          rubric: sanitizedRubric,
-          icaiSuggestedApproach: String(parsed.icaiSuggestedApproach || '').slice(0, 2500),
-        },
+        evaluation: sanitizeEvaluation(parsed, maxMarks),
         evaluatedAt: new Date().toISOString(),
-        model: 'gemini-helium',
+        model: usedModel,
+        usedFallbackModel,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -642,6 +708,265 @@ async function startServer() {
       }
       console.error('Descriptive analysis error:', msg);
       res.status(500).json({ error: 'Unable to complete AI descriptive evaluation right now. Please try again.' });
+    }
+  });
+
+  /**
+   * POST /api/descriptive/analyze-batch
+   * Evaluates up to 10 descriptive questions in a single Gemini Interactions API call
+   * (1 RPM / 1 RPD total) with automatic Flash-Lite fallback on 429 rate limit.
+   */
+  app.post('/api/descriptive/analyze-batch', async (req: Request, res: Response) => {
+    const authHeader = req.headers.authorization || '';
+    const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (!bearerMatch) {
+      res.status(401).json({ error: 'Please sign in with a verified account to run batch AI evaluation.' });
+      return;
+    }
+
+    const verifiedUser = await verifyFirebaseIdToken(bearerMatch[1].trim());
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Your sign-in session could not be verified. Please sign in again.' });
+      return;
+    }
+
+    const ai = createGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to enable live AI evaluation.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      subjectName?: unknown;
+      combinedPdf?: { fileName?: unknown; mimeType?: unknown; base64Data?: unknown } | null;
+      items?: Array<Record<string, unknown>>;
+    };
+
+    const subjectName = typeof body.subjectName === 'string' ? body.subjectName.trim().slice(0, 120) : '';
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    if (subjectName.length < 2 || rawItems.length === 0) {
+      res.status(400).json({ error: 'Provide a valid subject and at least 1 question for batch evaluation.' });
+      return;
+    }
+    if (rawItems.length > MAX_BATCH_QUESTIONS) {
+      res.status(400).json({
+        error: `Batch evaluation supports up to ${MAX_BATCH_QUESTIONS} questions per request.`,
+      });
+      return;
+    }
+
+    const contentBlocks: InteractionContentBlock[] = [];
+    let hasCombinedPdf = false;
+
+    if (body.combinedPdf && typeof body.combinedPdf === 'object') {
+      const mimeType =
+        typeof body.combinedPdf.mimeType === 'string'
+          ? body.combinedPdf.mimeType.trim().toLowerCase()
+          : '';
+      const base64Data =
+        typeof body.combinedPdf.base64Data === 'string' ? body.combinedPdf.base64Data.trim() : '';
+
+      if (base64Data.length > 0) {
+        if (mimeType !== 'application/pdf') {
+          res.status(400).json({ error: 'Combined batch attachment must be a PDF document.' });
+          return;
+        }
+        if (!isValidBase64(base64Data)) {
+          res.status(400).json({ error: 'Combined batch PDF payload is malformed.' });
+          return;
+        }
+        if (estimateBase64Bytes(base64Data) > MAX_TOTAL_BINARY_BYTES) {
+          res.status(413).json({ error: 'Combined batch PDF exceeds the 14 MB size limit for analysis.' });
+          return;
+        }
+        contentBlocks.push({
+          type: 'document',
+          mime_type: 'application/pdf',
+          data: base64Data,
+        });
+        hasCombinedPdf = true;
+      }
+    }
+
+    const normalizedItems: Array<{ questionId: string; questionRef: string; maxMarks: number }> = [];
+    const seenScenarios = new Map<string, string>();
+    const promptLines = [
+      `Subject: ${subjectName}`,
+      `Batch Evaluation Mode: Evaluate all ${rawItems.length} questions independently in ONE response.`,
+      hasCombinedPdf
+        ? 'A single combined student answer PDF is attached above. Each question below specifies the exact 1-based page number(s) in the PDF containing the student answer for that question (or typed answer inline). Grade each question strictly against its own rubric and pages.'
+        : 'Each question below includes the student typed answer inline. Grade each question strictly against its own rubric.',
+      'Return a JSON object with a "results" array containing exactly one object per question, preserving the exact "questionId" string verbatim.',
+      '',
+    ];
+
+    let totalPaperMarks = 0;
+    for (let i = 0; i < rawItems.length; i++) {
+      const raw = rawItems[i] || {};
+      const questionId = typeof raw.questionId === 'string' ? raw.questionId.trim().slice(0, 120) : '';
+      const questionRef =
+        typeof raw.questionRef === 'string' && raw.questionRef.trim()
+          ? raw.questionRef.trim().slice(0, 40)
+          : `Q${i + 1}`;
+      const questionTitle =
+        typeof raw.questionTitle === 'string' ? raw.questionTitle.trim().slice(0, 220) : '';
+      const commonScenario =
+        typeof raw.commonScenario === 'string' ? raw.commonScenario.trim().slice(0, 2600) : '';
+      const questionPrompt =
+        typeof raw.questionPrompt === 'string' ? raw.questionPrompt.trim().slice(0, 4500) : '';
+      const rawMaxMarks = typeof raw.maxMarks === 'number' ? raw.maxMarks : Number(raw.maxMarks);
+      const maxMarks = Number.isFinite(rawMaxMarks) ? Math.min(40, Math.max(1, Math.round(rawMaxMarks))) : 8;
+      const mode = raw.mode === 'pdf' || raw.mode === 'images' ? raw.mode : 'typed';
+      const typedAnswer =
+        typeof raw.typedAnswer === 'string' ? raw.typedAnswer.trim().slice(0, 12000) : '';
+      const pdfPageRangeLabel =
+        typeof raw.pdfPageRangeLabel === 'string' ? raw.pdfPageRangeLabel.trim().slice(0, 60) : '';
+
+      if (!questionId || questionTitle.length < 2 || questionPrompt.length < 10) {
+        res.status(400).json({ error: `Question #${i + 1} is missing required question details.` });
+        return;
+      }
+      if (mode === 'typed' && typedAnswer.length < 15) {
+        res.status(400).json({ error: `Question ${questionRef} has an empty or too-short typed answer.` });
+        return;
+      }
+      if (mode !== 'typed' && !hasCombinedPdf) {
+        res.status(400).json({
+          error: `Question ${questionRef} expects PDF pages, but no combined PDF was attached.`,
+        });
+        return;
+      }
+
+      totalPaperMarks += maxMarks;
+      normalizedItems.push({ questionId, questionRef, maxMarks });
+
+      const expectedKeyPoints = Array.isArray(raw.expectedKeyPoints)
+        ? raw.expectedKeyPoints
+            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+            .slice(0, 10)
+            .map((item) => item.trim().slice(0, 450))
+        : [];
+      const markingSchemeJson =
+        Array.isArray(raw.markingScheme) && raw.markingScheme.length > 0
+          ? JSON.stringify(raw.markingScheme).slice(0, 2200)
+          : '';
+      const markingRubricJson =
+        raw.markingRubric && typeof raw.markingRubric === 'object'
+          ? JSON.stringify(raw.markingRubric).slice(0, 5000)
+          : '';
+      const suggestedAnswerJson =
+        raw.suggestedAnswer && typeof raw.suggestedAnswer === 'object'
+          ? JSON.stringify(raw.suggestedAnswer).slice(0, 5000)
+          : '';
+
+      promptLines.push(`=== QUESTION ${i + 1} (${questionRef}) ===`);
+      promptLines.push(`questionId: "${questionId}"`);
+      promptLines.push(`Title: ${questionTitle}`);
+      promptLines.push(`Maximum Marks: ${maxMarks}`);
+      if (commonScenario) {
+        if (seenScenarios.has(commonScenario)) {
+          promptLines.push(`Common Case Scenario: Same as ${seenScenarios.get(commonScenario)}.`);
+        } else {
+          seenScenarios.set(commonScenario, questionRef);
+          promptLines.push('Common Case Scenario:', commonScenario);
+        }
+      }
+      promptLines.push('Question:', questionPrompt);
+      if (expectedKeyPoints.length > 0) {
+        promptLines.push(
+          'ICAI Evaluation Key Points:',
+          expectedKeyPoints.map((pt, idx) => `${idx + 1}. ${pt}`).join('\n'),
+        );
+      }
+      if (markingSchemeJson) promptLines.push('Structured ICAI Marking Scheme:', markingSchemeJson);
+      if (markingRubricJson) promptLines.push('Detailed AI Evaluation Rubric:', markingRubricJson);
+      if (suggestedAnswerJson) promptLines.push('Reference Suggested Answer:', suggestedAnswerJson);
+
+      if (mode === 'typed') {
+        promptLines.push("Student's Typed Answer:", typedAnswer);
+      } else {
+        promptLines.push(
+          pdfPageRangeLabel
+            ? `Student's Written Answer Location: Attached PDF page(s) ${pdfPageRangeLabel}. Read ONLY those page(s) carefully for this question.`
+            : "Student's Written Answer Location: Attached PDF above. Locate the section answering this question and grade it carefully.",
+        );
+        if (typedAnswer.length > 0) {
+          promptLines.push('Additional student notes:', typedAnswer);
+        }
+      }
+      promptLines.push('');
+    }
+
+    contentBlocks.push({
+      type: 'text',
+      text: promptLines.join('\n'),
+    });
+
+    const systemInstruction =
+      buildCaCraftSystemInstruction(subjectName, totalPaperMarks) +
+      ' You are grading a multi-question CA Final batch in one response. Evaluate every question independently against its own maximum marks and rubric, and return valid JSON matching the batch schema with every questionId preserved verbatim.';
+
+    try {
+      const { interaction, model: usedModel, usedFallbackModel } =
+        await createInteractionWithFallback({
+          ai,
+          systemInstruction,
+          contentBlocks,
+          schema: BATCH_EVALUATION_JSON_SCHEMA,
+        });
+
+      const rawOutput = interaction?.output_text?.trim() || '';
+      const rawJson = rawOutput.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      if (!rawJson) {
+        res.status(502).json({ error: 'Gemini returned an empty batch evaluation response. Please try again.' });
+        return;
+      }
+
+      const parsed = JSON.parse(rawJson) as {
+        results?: Array<{ questionId?: string; evaluation?: Record<string, unknown> }>;
+      };
+      const rawResults = Array.isArray(parsed?.results) ? parsed.results : [];
+      const byId = new Map<string, Record<string, unknown>>();
+      for (const r of rawResults) {
+        if (r && typeof r.questionId === 'string' && r.evaluation) {
+          byId.set(r.questionId.trim(), r.evaluation);
+        }
+      }
+
+      const sanitizedResults = normalizedItems.map((item, idx) => {
+        const matchedEval = byId.get(item.questionId) || rawResults[idx]?.evaluation || null;
+        return {
+          questionId: item.questionId,
+          evaluation: sanitizeEvaluation(matchedEval, item.maxMarks),
+        };
+      });
+
+      res.json({
+        results: sanitizedResults,
+        evaluatedAt: new Date().toISOString(),
+        model: usedModel,
+        usedFallbackModel,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
+        res.status(429).json({
+          error:
+            'Gemini free-tier rate limit reached right now. Wait a moment and retry, or check your API key tier in Settings > Secrets.',
+        });
+        return;
+      }
+      if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('403')) {
+        res.status(502).json({
+          error: 'Gemini rejected the server API key. Please check GEMINI_API_KEY in Settings > Secrets.',
+        });
+        return;
+      }
+      console.error('Batch descriptive analysis error:', msg);
+      res.status(500).json({ error: 'Unable to complete batch AI evaluation right now. Please try again.' });
     }
   });
 

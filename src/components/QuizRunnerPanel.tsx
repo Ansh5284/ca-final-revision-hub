@@ -40,13 +40,19 @@ import {
   QUESTION_REVIEW_LIMITS,
 } from '../utils/quizReviewValidation';
 import {
+  createWallClockTimer,
   formatElapsedDuration,
   formatTimerClock,
   getDefaultTimerSeconds,
   getRemainingRatio,
   getTimerUrgency,
   parseCustomMinutesToSeconds,
+  pauseWallClockTimer,
+  readWallClockTimer,
+  resetWallClockCountdown,
+  resumeWallClockTimer,
   TIMER_LIMITS,
+  type WallClockTimerState,
 } from '../utils/quizTimer';
 import { QuizTimerWidget } from './QuizTimerWidget';
 
@@ -182,10 +188,14 @@ export function QuizRunnerPanel({
     String(Math.min(TIMER_LIMITS.maxCustomMinutes, Math.max(2, quiz.questions.length * 2))),
   );
   const [mobileCustomError, setMobileCustomError] = useState<string | null>(null);
+  const timerStateRef = useRef<WallClockTimerState>(
+    createWallClockTimer(defaultTimerSeconds, { running: !result }),
+  );
 
   // Reset timer cleanly when switching to a different quiz
   useEffect(() => {
     const nextDefault = getDefaultTimerSeconds(quiz.questions.length);
+    timerStateRef.current = createWallClockTimer(nextDefault, { running: true });
     setTimerEnabled(true);
     setTotalTimerSeconds(nextDefault);
     setRemainingSeconds(nextDefault);
@@ -198,16 +208,38 @@ export function QuizRunnerPanel({
     setMobileCustomError(null);
   }, [quiz.quizId, quiz.questions.length]);
 
-  // Tick once per second while quiz is active and not paused
+  // Wall-clock synced ticker so time stays accurate across background tabs, screensaver, and sleep
   useEffect(() => {
-    if (result || isTimerPaused) return;
-    const intervalId = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
+    const syncTimer = () => {
+      const reading = readWallClockTimer(timerStateRef.current);
+      setElapsedSeconds((prev) => (prev === reading.elapsedSeconds ? prev : reading.elapsedSeconds));
       if (timerEnabled) {
-        setRemainingSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+        setRemainingSeconds((prev) =>
+          prev === reading.remainingSeconds ? prev : reading.remainingSeconds,
+        );
       }
-    }, 1000);
-    return () => window.clearInterval(intervalId);
+    };
+
+    if (result || isTimerPaused) {
+      timerStateRef.current = pauseWallClockTimer(timerStateRef.current);
+      syncTimer();
+      return;
+    }
+
+    timerStateRef.current = resumeWallClockTimer(timerStateRef.current);
+    syncTimer();
+
+    const intervalId = window.setInterval(syncTimer, 250);
+    document.addEventListener('visibilitychange', syncTimer);
+    window.addEventListener('focus', syncTimer);
+    window.addEventListener('pageshow', syncTimer);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', syncTimer);
+      window.removeEventListener('focus', syncTimer);
+      window.removeEventListener('pageshow', syncTimer);
+    };
   }, [result, isTimerPaused, timerEnabled]);
 
   const timerUrgency = getTimerUrgency({
@@ -219,7 +251,26 @@ export function QuizRunnerPanel({
     ? getRemainingRatio(remainingSeconds, totalTimerSeconds)
     : 0;
 
+  const handleToggleTimerPause = () => {
+    if (isTimerPaused) {
+      timerStateRef.current = resumeWallClockTimer(timerStateRef.current);
+      setIsTimerPaused(false);
+    } else {
+      timerStateRef.current = pauseWallClockTimer(timerStateRef.current);
+      const reading = readWallClockTimer(timerStateRef.current);
+      setElapsedSeconds(reading.elapsedSeconds);
+      if (timerEnabled) {
+        setRemainingSeconds(reading.remainingSeconds);
+      }
+      setIsTimerPaused(true);
+    }
+  };
+
   const handleApplyTimerSeconds = (seconds: number, isCustom: boolean) => {
+    timerStateRef.current = resetWallClockCountdown(timerStateRef.current, seconds, {
+      running: !result,
+      preserveElapsed: true,
+    });
     setTimerEnabled(true);
     setTotalTimerSeconds(seconds);
     setRemainingSeconds(seconds);
@@ -230,11 +281,18 @@ export function QuizRunnerPanel({
   };
 
   const handleResetTimer = () => {
+    timerStateRef.current = resetWallClockCountdown(timerStateRef.current, totalTimerSeconds, {
+      running: !result,
+      preserveElapsed: true,
+    });
     setRemainingSeconds(totalTimerSeconds);
     setIsTimerPaused(false);
   };
 
   const handleDisableTimer = () => {
+    if (!result) {
+      timerStateRef.current = resumeWallClockTimer(timerStateRef.current);
+    }
     setTimerEnabled(false);
     setIsTimerPaused(false);
     setIsCustomDuration(false);
@@ -252,6 +310,7 @@ export function QuizRunnerPanel({
   };
 
   const handleRetakeClick = () => {
+    timerStateRef.current = createWallClockTimer(totalTimerSeconds, { running: true });
     setRemainingSeconds(totalTimerSeconds);
     setElapsedSeconds(0);
     setIsTimerPaused(false);
@@ -731,7 +790,7 @@ export function QuizRunnerPanel({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setIsTimerPaused((p) => !p)}
+                    onClick={handleToggleTimerPause}
                     aria-label={isTimerPaused ? 'Resume timer' : 'Pause timer'}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium text-slate-700 cursor-pointer"
                   >
@@ -1608,7 +1667,7 @@ export function QuizRunnerPanel({
             isPaused={isTimerPaused}
             isCompleted={Boolean(result)}
             isCustomDuration={isCustomDuration}
-            onTogglePause={() => setIsTimerPaused((prev) => !prev)}
+            onTogglePause={handleToggleTimerPause}
             onResetTimer={handleResetTimer}
             onApplyPresetSeconds={handleApplyTimerSeconds}
             onDisableTimer={handleDisableTimer}

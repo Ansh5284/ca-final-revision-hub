@@ -15,6 +15,7 @@ import {
   FileText,
   FileUp,
   Image as ImageIcon,
+  Layers,
   Loader2,
   Lock,
   Maximize2,
@@ -45,10 +46,13 @@ import type {
 } from '../types/archive';
 import {
   analyzeDescriptiveAnswerWithGemini,
+  decryptVaultEntryAttachments,
+  decryptVaultEntryPayload,
   listEncryptedVaultEntries,
   MAX_IMAGES_PER_QUESTION,
   prepareAnswerAttachments,
   saveSubmissionToEncryptedVault,
+  updateVaultEntryEvaluation,
 } from '../services/descriptiveService';
 import type { SavedCalculationVariable } from '../utils/descriptiveCalc';
 import {
@@ -74,9 +78,25 @@ import {
   type StudioSplitOrientation,
 } from '../utils/descriptiveEngine';
 import {
+  buildPreparedAttachmentsFromDecrypted,
+  findCatalogQuestionById,
+  findMatchingVaultEntryForQuestion,
+} from '../utils/descriptiveVaultHydration';
+import {
+  createWallClockTimer,
+  pauseWallClockTimer,
+  readWallClockTimer,
+  resumeWallClockTimer,
+  type WallClockTimerState,
+} from '../utils/quizTimer';
+import {
   DescriptiveCanvasEditor,
   type CanvasEditorHandle,
 } from './DescriptiveCanvasEditor';
+import {
+  DescriptiveBatchModal,
+  type SessionQuestionAttachmentState,
+} from './DescriptiveBatchModal';
 import { DescriptiveVaultDrawer } from './DescriptiveVaultDrawer';
 import { FloatingCalculatorWidget } from './FloatingCalculatorWidget';
 import { ResizableStudioSplit } from './ResizableStudioSplit';
@@ -137,20 +157,24 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     }
   });
 
-  // Per-question pages map (autosaved in memory + localStorage)
+  // Per-question pages & attachments map (preserved when switching Q1 -> Q2 -> Q3 in a paper)
   const [pagesByQuestionId, setPagesByQuestionId] = useState<Record<string, SheetSegment[]>>({});
   const [lastSavedByQuestionId, setLastSavedByQuestionId] = useState<Record<string, string>>({});
+  const [attachmentsByQuestionId, setAttachmentsByQuestionId] = useState<
+    Record<string, SessionQuestionAttachmentState>
+  >({});
   const [answerMode, setAnswerMode] = useState<DescriptiveAnswerMode>('typed');
   const [attachments, setAttachments] = useState<PreparedAnswerAttachment[]>([]);
   const [uploadNotes, setUploadNotes] = useState('');
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Exam Timer State
+  // Exam Timer State (wall-clock anchored so it stays accurate across screensaver/sleep)
   const [timerSecondsLeft, setTimerSecondsLeft] = useState<number>(0);
   const [timerInitialSeconds, setTimerInitialSeconds] = useState<number>(0);
   const [timerRunning, setTimerRunning] = useState(false);
   const [editingTimerMins, setEditingTimerMins] = useState(false);
   const [customTimerMinsInput, setCustomTimerMinsInput] = useState('');
+  const timerStateRef = useRef<WallClockTimerState>(createWallClockTimer(0, { running: false }));
 
   // Floating Calculator & Saved Variables (persisted across sub-parts in studio)
   const [calcOpen, setCalcOpen] = useState(false);
@@ -162,16 +186,23 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   >({});
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [fallbackModelBanner, setFallbackModelBanner] = useState<string | null>(null);
 
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<'report' | 'vault'>('report');
   const [vaultEntries, setVaultEntries] = useState<EncryptedVaultEntryMeta[]>([]);
   const [isLoadingVault, setIsLoadingVault] = useState(false);
   const [isSavingVault, setIsSavingVault] = useState(false);
   const [vaultSaveBanner, setVaultSaveBanner] = useState<string | null>(null);
+  const [isRestoringVaultFiles, setIsRestoringVaultFiles] = useState(false);
+  const [restoredVaultNotice, setRestoredVaultNotice] = useState<string | null>(null);
 
   const canvasEditorRef = useRef<CanvasEditorHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const hydratedVaultKeyRef = useRef<string | null>(null);
+  const skipAutoRestoreQuestionIdRef = useRef<string | null>(null);
+  const manuallyClearedVaultQuestionsRef = useRef<Set<string>>(new Set());
 
   const subjectTests = useMemo(
     () =>
@@ -284,19 +315,38 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     }
   }, [authReady, communityUser, refreshVaultEntries]);
 
-  // Countdown Timer Effect
+  // Wall-clock synced Countdown Timer Effect (accurate across background tabs, screensaver, and sleep)
   useEffect(() => {
-    if (!timerRunning || !activePaper) return;
-    const id = window.setInterval(() => {
-      setTimerSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
+    const syncTimer = () => {
+      const reading = readWallClockTimer(timerStateRef.current);
+      setTimerSecondsLeft((prev) =>
+        prev === reading.remainingSeconds ? prev : reading.remainingSeconds,
+      );
+      if (reading.expired && timerStateRef.current.startedAtMs !== null) {
+        timerStateRef.current = pauseWallClockTimer(timerStateRef.current);
+        setTimerRunning(false);
+      }
+    };
+
+    if (!timerRunning || !activePaper) {
+      timerStateRef.current = pauseWallClockTimer(timerStateRef.current);
+      return;
+    }
+
+    timerStateRef.current = resumeWallClockTimer(timerStateRef.current);
+    syncTimer();
+
+    const id = window.setInterval(syncTimer, 250);
+    document.addEventListener('visibilitychange', syncTimer);
+    window.addEventListener('focus', syncTimer);
+    window.addEventListener('pageshow', syncTimer);
+
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', syncTimer);
+      window.removeEventListener('focus', syncTimer);
+      window.removeEventListener('pageshow', syncTimer);
+    };
   }, [timerRunning, activePaper]);
 
   // Hydrate or load autosaved draft whenever switching to a question/sub-part
@@ -329,18 +379,170 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [activeQuestion, pagesByQuestionId]);
 
+  const matchingSavedFileVaultEntry = useMemo(() => {
+    if (!activeQuestion) return null;
+    const match = findMatchingVaultEntryForQuestion(
+      vaultEntries,
+      activeQuestion.id,
+      answerMode === 'images' ? 'images' : 'pdf',
+    );
+    return match && match.chunkCount > 0 ? match : null;
+  }, [activeQuestion, vaultEntries, answerMode]);
+
+  const decryptSavedVaultEntryForQuestion = useCallback(
+    async (entry: EncryptedVaultEntryMeta, vaultKeyToUse: CryptoKey) => {
+      if (!communityUser) {
+        throw new Error('Please sign in to load your saved files from the encrypted vault.');
+      }
+      const payload = await decryptVaultEntryPayload({
+        entry,
+        user: communityUser,
+        vaultKey: vaultKeyToUse,
+      });
+      const decryptedFiles = await decryptVaultEntryAttachments({
+        entry,
+        payload,
+        user: communityUser,
+        vaultKey: vaultKeyToUse,
+      });
+      const preparedAttachments = buildPreparedAttachmentsFromDecrypted(decryptedFiles, entry.id, {
+        savedAtIso: payload.savedAt,
+        createObjectUrl: (blob) => URL.createObjectURL(blob),
+      });
+      return { payload, preparedAttachments };
+    },
+    [communityUser],
+  );
+
+  // Automatically hydrate a saved PDF/image answer from the user's unlocked vault when opening a question later
+  useEffect(() => {
+    if (!activeQuestion || !communityUser || !activeVaultKey || !matchingSavedFileVaultEntry) {
+      return;
+    }
+    if (matchingSavedFileVaultEntry.encryptionAlgo !== 'AES-256-GCM-WRAPPED') return;
+    if (attachments.length > 0) return;
+    if (manuallyClearedVaultQuestionsRef.current.has(activeQuestion.id)) return;
+    if (skipAutoRestoreQuestionIdRef.current === activeQuestion.id) return;
+
+    const hydrationKey = `${activeQuestion.id}::${matchingSavedFileVaultEntry.id}`;
+    if (hydratedVaultKeyRef.current === hydrationKey) return;
+
+    let cancelled = false;
+    setIsRestoringVaultFiles(true);
+
+    void (async () => {
+      try {
+        const { payload, preparedAttachments } = await decryptSavedVaultEntryForQuestion(
+          matchingSavedFileVaultEntry,
+          activeVaultKey,
+        );
+        if (cancelled || preparedAttachments.length === 0) return;
+
+        hydratedVaultKeyRef.current = hydrationKey;
+        const restoredMode: DescriptiveAnswerMode = payload.mode === 'images' ? 'images' : 'pdf';
+        const restoredNotes = payload.typedAnswer && !uploadNotes.trim() ? payload.typedAnswer : uploadNotes;
+        setAttachments(preparedAttachments);
+        setAttachmentsByQuestionId((prev) => ({
+          ...prev,
+          [activeQuestion.id]: {
+            mode: restoredMode,
+            attachments: preparedAttachments,
+            notes: restoredNotes,
+          },
+        }));
+        setUploadError(null);
+
+        const currentCanvasText = serializeAnswerPageToMarkdown(
+          pagesByQuestionId[activeQuestion.id] || [],
+        ).trim();
+        if (currentCanvasText.length === 0 || answerMode !== 'typed') {
+          setAnswerMode(restoredMode);
+        }
+        if (payload.typedAnswer && !uploadNotes.trim()) {
+          setUploadNotes(payload.typedAnswer);
+        }
+        if (payload.evaluation) {
+          setEvaluationsByQuestionId((prev) =>
+            prev[activeQuestion.id]
+              ? prev
+              : {
+                  ...prev,
+                  [activeQuestion.id]: {
+                    evaluation: payload.evaluation!,
+                    evaluatedAt: payload.savedAt,
+                  },
+                },
+          );
+        }
+        setRestoredVaultNotice(
+          `Loaded your saved ${payload.mode === 'pdf' ? 'PDF' : 'handwritten photos'} from Private Vault — ready for AI analysis without re-uploading.`,
+        );
+      } catch {
+        // Silently ignore if saved under an older/reset vault key; user can still upload or open from Vault drawer
+      } finally {
+        if (!cancelled) {
+          setIsRestoringVaultFiles(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeQuestion,
+    communityUser,
+    activeVaultKey,
+    matchingSavedFileVaultEntry,
+    attachments.length,
+    answerMode,
+    pagesByQuestionId,
+    uploadNotes,
+    decryptSavedVaultEntryForQuestion,
+  ]);
+
   const startExamPaper = useCallback(
-    (paper: DescriptiveTestPaper, startIdx = 0, isFullTest = true) => {
+    (
+      paper: DescriptiveTestPaper,
+      startIdx = 0,
+      isFullTest = true,
+      initialOverride?: {
+        mode?: DescriptiveAnswerMode;
+        attachments?: PreparedAnswerAttachment[];
+        uploadNotes?: string;
+        vaultNotice?: string | null;
+        skipAutoRestore?: boolean;
+      },
+    ) => {
       const safeIdx = Math.min(Math.max(0, startIdx), paper.questions.length - 1);
       const firstQ = paper.questions[safeIdx];
+      const nextMode = initialOverride?.mode ?? 'typed';
+      const nextAttachments = initialOverride?.attachments ?? [];
+      const nextNotes = initialOverride?.uploadNotes ?? '';
+
       setActivePaper(paper);
       setActiveQuestionIdx(safeIdx);
-      setAnswerMode('typed');
-      setAttachments([]);
-      setUploadNotes('');
+      setAnswerMode(nextMode);
+      setAttachments(nextAttachments);
+      setUploadNotes(nextNotes);
+      setAttachmentsByQuestionId(
+        firstQ && nextAttachments.length > 0
+          ? { [firstQ.id]: { mode: nextMode, attachments: nextAttachments, notes: nextNotes } }
+          : {},
+      );
       setUploadError(null);
       setAnalysisError(null);
+      setFallbackModelBanner(null);
       setVaultSaveBanner(null);
+      setRestoredVaultNotice(initialOverride?.vaultNotice ?? null);
+
+      if (!initialOverride?.skipAutoRestore) {
+        hydratedVaultKeyRef.current = null;
+        skipAutoRestoreQuestionIdRef.current = null;
+        if (firstQ) {
+          manuallyClearedVaultQuestionsRef.current.delete(firstQ.id);
+        }
+      }
 
       if (firstQ) {
         ensureQuestionPageLoaded(firstQ.id);
@@ -351,6 +553,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         testTimeMinutes: isFullTest ? paper.timeAllowedMinutes : null,
         isFullTest,
       });
+      timerStateRef.current = createWallClockTimer(secs, { running: true });
       setTimerInitialSeconds(secs);
       setTimerSecondsLeft(secs);
       setTimerRunning(true);
@@ -358,7 +561,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     [ensureQuestionPageLoaded],
   );
 
-  // Switch between Question / Sub-part -> immediately autosave current page & open fresh/saved page
+  // Switch between Question / Sub-part -> immediately autosave current page & preserve session attachments
   const switchToQuestionIndex = useCallback(
     (nextIdx: number) => {
       if (!activePaper) return;
@@ -376,18 +579,75 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             })}`,
           }));
         }
+        setAttachmentsByQuestionId((prev) => {
+          if (attachments.length === 0 && !uploadNotes.trim()) {
+            const copy = { ...prev };
+            delete copy[activeQuestion.id];
+            return copy;
+          }
+          return {
+            ...prev,
+            [activeQuestion.id]: {
+              mode: answerMode,
+              attachments,
+              notes: uploadNotes,
+            },
+          };
+        });
       }
 
       const nextQ = activePaper.questions[nextIdx];
       ensureQuestionPageLoaded(nextQ.id);
+      hydratedVaultKeyRef.current = null;
+      skipAutoRestoreQuestionIdRef.current = null;
+      manuallyClearedVaultQuestionsRef.current.delete(nextQ.id);
+
+      const savedSessionForNext = attachmentsByQuestionId[nextQ.id];
       setActiveQuestionIdx(nextIdx);
-      setAttachments([]);
-      setUploadNotes('');
+      if (savedSessionForNext && savedSessionForNext.attachments.length > 0) {
+        setAttachments(savedSessionForNext.attachments);
+        setUploadNotes(savedSessionForNext.notes);
+        if (savedSessionForNext.mode !== 'typed') {
+          setAnswerMode(savedSessionForNext.mode);
+        }
+      } else {
+        setAttachments([]);
+        setUploadNotes(savedSessionForNext?.notes || '');
+      }
       setUploadError(null);
       setAnalysisError(null);
+      setFallbackModelBanner(null);
       setVaultSaveBanner(null);
+      setRestoredVaultNotice(null);
     },
-    [activePaper, activeQuestion, pagesByQuestionId, ensureQuestionPageLoaded],
+    [
+      activePaper,
+      activeQuestion,
+      pagesByQuestionId,
+      attachments,
+      uploadNotes,
+      answerMode,
+      attachmentsByQuestionId,
+      ensureQuestionPageLoaded,
+    ],
+  );
+
+  const handleSwitchAnswerMode = useCallback(
+    (nextMode: DescriptiveAnswerMode) => {
+      setUploadError(null);
+      setAnswerMode((prevMode) => {
+        // Clear attachments only when switching between incompatible file modes (PDF <-> Photos)
+        if (
+          (prevMode === 'pdf' && nextMode === 'images') ||
+          (prevMode === 'images' && nextMode === 'pdf')
+        ) {
+          setAttachments([]);
+          setRestoredVaultNotice(null);
+        }
+        return nextMode;
+      });
+    },
+    [],
   );
 
   const handleManualSave = useCallback(() => {
@@ -420,17 +680,181 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     if (!files || files.length === 0) return;
     const targetMode = answerMode === 'pdf' ? 'pdf' : 'images';
     setUploadError(null);
+    setRestoredVaultNotice(null);
+    if (activeQuestion) {
+      manuallyClearedVaultQuestionsRef.current.delete(activeQuestion.id);
+    }
     try {
       const prepared = await prepareAnswerAttachments(targetMode, Array.from(files));
-      if (targetMode === 'pdf') {
-        setAttachments(prepared);
-      } else {
-        setAttachments((prev) => [...prev, ...prepared].slice(0, MAX_IMAGES_PER_QUESTION));
+      const nextList =
+        targetMode === 'pdf'
+          ? prepared
+          : [...attachments, ...prepared].slice(0, MAX_IMAGES_PER_QUESTION);
+      setAttachments(nextList);
+      if (activeQuestion) {
+        setAttachmentsByQuestionId((prev) => ({
+          ...prev,
+          [activeQuestion.id]: {
+            mode: targetMode,
+            attachments: nextList,
+            notes: uploadNotes,
+          },
+        }));
       }
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Could not prepare selected files.');
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleManualLoadSavedVaultFile = async (overrideKey?: CryptoKey) => {
+    if (!activeQuestion || !matchingSavedFileVaultEntry) return;
+    const keyToUse = overrideKey || activeVaultKey;
+    if (!keyToUse) {
+      onRequestUnlockVault((unlockedKey) => {
+        void handleManualLoadSavedVaultFile(unlockedKey);
+      });
+      return;
+    }
+
+    setIsRestoringVaultFiles(true);
+    setUploadError(null);
+    setAnalysisError(null);
+    try {
+      const { payload, preparedAttachments } = await decryptSavedVaultEntryForQuestion(
+        matchingSavedFileVaultEntry,
+        keyToUse,
+      );
+      if (preparedAttachments.length === 0) {
+        setUploadError('No saved PDF or photo attachments were found in that vault entry.');
+        return;
+      }
+      manuallyClearedVaultQuestionsRef.current.delete(activeQuestion.id);
+      hydratedVaultKeyRef.current = `${activeQuestion.id}::${matchingSavedFileVaultEntry.id}`;
+      setAnswerMode(payload.mode === 'images' ? 'images' : 'pdf');
+      setAttachments(preparedAttachments);
+      if (payload.typedAnswer && !uploadNotes.trim()) {
+        setUploadNotes(payload.typedAnswer);
+      }
+      setRestoredVaultNotice(
+        `Loaded your saved ${payload.mode === 'pdf' ? 'PDF' : 'handwritten photos'} from Private Vault — ready for AI analysis.`,
+      );
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Could not decrypt the saved file from Private Vault.',
+      );
+    } finally {
+      setIsRestoringVaultFiles(false);
+    }
+  };
+
+  const runAnalysisWithResolvedInputs = async (params: {
+    question: DescriptiveQuestion;
+    mode: DescriptiveAnswerMode;
+    typedMd: string;
+    resolvedAttachments: PreparedAnswerAttachment[];
+  }) => {
+    if (!communityUser) return;
+    setAnalysisError(null);
+    setFallbackModelBanner(null);
+    setIsAnalyzing(true);
+    try {
+      const res = await analyzeDescriptiveAnswerWithGemini({
+        user: communityUser,
+        question: params.question,
+        mode: params.mode,
+        typedAnswer: params.typedMd,
+        attachments: params.resolvedAttachments,
+      });
+      setEvaluationsByQuestionId((prev) => ({
+        ...prev,
+        [params.question.id]: { evaluation: res.evaluation, evaluatedAt: res.evaluatedAt },
+      }));
+      if (res.usedFallbackModel) {
+        setFallbackModelBanner(
+          'Primary Flash quota was temporarily busy, so this report was automatically completed using Gemini Flash-Lite fallback.',
+        );
+      }
+      setDrawerInitialTab('report');
+      setDrawerOpen(true);
+
+      // Automatically sync the new AI evaluation back to any existing unlocked Private Vault entry
+      // for this question WITHOUT duplicating encrypted PDF/image binary chunks.
+      if (activeVaultKey) {
+        const sourceId = params.resolvedAttachments[0]?.sourceVaultEntryId;
+        const targetEntry =
+          (sourceId ? vaultEntries.find((e) => e.id === sourceId) : null) ||
+          findMatchingVaultEntryForQuestion(vaultEntries, params.question.id, params.mode);
+
+        if (targetEntry && targetEntry.encryptionAlgo === 'AES-256-GCM-WRAPPED') {
+          try {
+            await updateVaultEntryEvaluation({
+              entry: targetEntry,
+              user: communityUser,
+              vaultKey: activeVaultKey,
+              evaluation: res.evaluation,
+              evaluatedAt: res.evaluatedAt,
+            });
+            setVaultSaveBanner(
+              'AI evaluation report automatically synced to your Private Vault entry.',
+            );
+            void refreshVaultEntries();
+          } catch {
+            // Non-blocking: evaluation is already displayed in the drawer
+          }
+        }
+      }
+    } catch (err) {
+      setAnalysisError(
+        err instanceof Error ? err.message : 'Could not run CA Craft AI analysis right now.',
+      );
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const runAnalysisUsingSavedVaultEntry = async (
+    entry: EncryptedVaultEntryMeta,
+    vaultKeyToUse: CryptoKey,
+  ) => {
+    if (!activeQuestion) return;
+    setIsRestoringVaultFiles(true);
+    setAnalysisError(null);
+    try {
+      const { payload, preparedAttachments } = await decryptSavedVaultEntryForQuestion(
+        entry,
+        vaultKeyToUse,
+      );
+      if (preparedAttachments.length === 0) {
+        setAnalysisError('Saved vault entry had no attached PDF or photos. Please attach a file.');
+        return;
+      }
+      const nextMode: DescriptiveAnswerMode = payload.mode === 'images' ? 'images' : 'pdf';
+      const nextNotes = uploadNotes.trim() || payload.typedAnswer?.trim() || '';
+      hydratedVaultKeyRef.current = `${activeQuestion.id}::${entry.id}`;
+      manuallyClearedVaultQuestionsRef.current.delete(activeQuestion.id);
+      setAnswerMode(nextMode);
+      setAttachments(preparedAttachments);
+      if (nextNotes && !uploadNotes.trim()) setUploadNotes(nextNotes);
+      setRestoredVaultNotice(
+        `Using your saved ${nextMode === 'pdf' ? 'PDF' : 'handwritten photos'} from Private Vault for AI analysis.`,
+      );
+      setIsRestoringVaultFiles(false);
+
+      await runAnalysisWithResolvedInputs({
+        question: activeQuestion,
+        mode: nextMode,
+        typedMd: nextNotes,
+        resolvedAttachments: preparedAttachments,
+      });
+    } catch (err) {
+      setIsRestoringVaultFiles(false);
+      setAnalysisError(
+        err instanceof Error
+          ? err.message
+          : 'Could not decrypt your saved PDF from the Private Vault.',
+      );
     }
   };
 
@@ -443,41 +867,43 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         ? serializeAnswerPageToMarkdown(activeSegments)
         : uploadNotes.trim();
 
-    if (answerMode === 'typed' && typedMd.length < 25) {
-      setAnalysisError('Write at least 25 characters on the answer sheet before analyzing.');
-      return;
-    }
-    if (answerMode !== 'typed' && attachments.length === 0) {
-      setAnalysisError(
-        answerMode === 'pdf'
-          ? 'Attach your answer PDF first.'
-          : 'Attach 1 to 6 handwritten answer page photos first.',
-      );
+    const needsSavedFileFallback =
+      (answerMode !== 'typed' && attachments.length === 0) ||
+      (answerMode === 'typed' && typedMd.length < 25 && Boolean(matchingSavedFileVaultEntry));
+
+    if (needsSavedFileFallback) {
+      if (
+        matchingSavedFileVaultEntry &&
+        matchingSavedFileVaultEntry.encryptionAlgo === 'AES-256-GCM-WRAPPED'
+      ) {
+        if (activeVaultKey) {
+          await runAnalysisUsingSavedVaultEntry(matchingSavedFileVaultEntry, activeVaultKey);
+        } else {
+          onRequestUnlockVault((unlockedKey) => {
+            void runAnalysisUsingSavedVaultEntry(matchingSavedFileVaultEntry, unlockedKey);
+          });
+        }
+        return;
+      }
+
+      if (answerMode === 'typed') {
+        setAnalysisError('Write at least 25 characters on the answer sheet before analyzing.');
+      } else {
+        setAnalysisError(
+          answerMode === 'pdf'
+            ? 'Attach your answer PDF first.'
+            : 'Attach 1 to 6 handwritten answer page photos first.',
+        );
+      }
       return;
     }
 
-    setIsAnalyzing(true);
-    try {
-      const res = await analyzeDescriptiveAnswerWithGemini({
-        user: communityUser,
-        question: activeQuestion,
-        mode: answerMode,
-        typedAnswer: typedMd,
-        attachments,
-      });
-      setEvaluationsByQuestionId((prev) => ({
-        ...prev,
-        [activeQuestion.id]: { evaluation: res.evaluation, evaluatedAt: res.evaluatedAt },
-      }));
-      setDrawerInitialTab('report');
-      setDrawerOpen(true);
-    } catch (err) {
-      setAnalysisError(
-        err instanceof Error ? err.message : 'Could not run CA Craft AI analysis right now.',
-      );
-    } finally {
-      setIsAnalyzing(false);
-    }
+    await runAnalysisWithResolvedInputs({
+      question: activeQuestion,
+      mode: answerMode,
+      typedMd,
+      resolvedAttachments: attachments,
+    });
   };
 
   const executeEncryptedVaultSave = async (vaultKeyToUse: CryptoKey) => {
@@ -549,23 +975,39 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     startExamPaper(buildSingleQuestionTestPaper(q), 0, false);
   };
 
-  const handleLoadVaultPayload = (payload: DecryptedVaultPayload) => {
-    const subj = SUBJECT_MAP[payload.subjectId] || SUBJECT_MAP.fr;
-    const restoredQ: DescriptiveQuestion = {
-      id: payload.questionId,
-      subjectId: payload.subjectId,
-      subjectName: payload.subjectName || subj.name,
-      chapter: 'Vault Restored Answer',
-      standardRef: 'Restored',
-      questionRef: 'Restored',
-      marks: payload.maxMarks || 8,
-      recommendedMinutes: Math.round((payload.maxMarks || 8) * STANDARD_MINUTES_PER_MARK),
-      title: payload.questionTitle,
-      prompt: payload.questionPrompt,
-      expectedKeyPoints: [],
-    };
-    const hydratedSegs = hydrateSegmentsFromVaultPayload(payload.canvasBlocks, payload.typedAnswer);
-    setPagesByQuestionId((prev) => ({ ...prev, [restoredQ.id]: hydratedSegs }));
+  const buildQuestionFromVaultPayload = useCallback(
+    (payload: DecryptedVaultPayload): DescriptiveQuestion => {
+      const catalogMatch = findCatalogQuestionById(descriptiveTests, payload.questionId);
+      if (catalogMatch) return catalogMatch;
+
+      const subj = SUBJECT_MAP[payload.subjectId] || SUBJECT_MAP.fr;
+      return {
+        id: payload.questionId,
+        subjectId: payload.subjectId,
+        subjectName: payload.subjectName || subj.name,
+        chapter: 'Vault Restored Answer',
+        standardRef: 'Restored',
+        questionRef: 'Restored',
+        marks: payload.maxMarks || 8,
+        recommendedMinutes: Math.round((payload.maxMarks || 8) * STANDARD_MINUTES_PER_MARK),
+        title: payload.questionTitle,
+        prompt: payload.questionPrompt,
+        expectedKeyPoints: [],
+      };
+    },
+    [descriptiveTests],
+  );
+
+  const handleLoadVaultPayload = (
+    payload: DecryptedVaultPayload,
+    restoredAttachments: PreparedAnswerAttachment[],
+    entry: EncryptedVaultEntryMeta,
+  ) => {
+    const restoredQ = buildQuestionFromVaultPayload(payload);
+    if (payload.mode === 'typed') {
+      const hydratedSegs = hydrateSegmentsFromVaultPayload(payload.canvasBlocks, payload.typedAnswer);
+      setPagesByQuestionId((prev) => ({ ...prev, [restoredQ.id]: hydratedSegs }));
+    }
     if (payload.savedVariables) setSavedVars(payload.savedVariables);
     if (payload.evaluation) {
       setEvaluationsByQuestionId((prev) => ({
@@ -573,7 +1015,68 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         [restoredQ.id]: { evaluation: payload.evaluation!, evaluatedAt: payload.savedAt },
       }));
     }
-    startExamPaper(buildSingleQuestionTestPaper(restoredQ), 0, false);
+
+    manuallyClearedVaultQuestionsRef.current.delete(restoredQ.id);
+    hydratedVaultKeyRef.current = `${restoredQ.id}::${entry.id}`;
+    skipAutoRestoreQuestionIdRef.current = restoredQ.id;
+
+    const restoredMode: DescriptiveAnswerMode =
+      payload.mode === 'pdf' || payload.mode === 'images' ? payload.mode : 'typed';
+    const restoredNotes = restoredMode === 'typed' ? '' : payload.typedAnswer?.trim() || '';
+    const notice =
+      restoredAttachments.length > 0
+        ? `Loaded saved ${restoredMode === 'pdf' ? 'PDF' : 'handwritten photos'} from Private Vault — ready for AI analysis.`
+        : null;
+
+    startExamPaper(buildSingleQuestionTestPaper(restoredQ), 0, false, {
+      mode: restoredMode,
+      attachments: restoredAttachments,
+      uploadNotes: restoredNotes,
+      vaultNotice: notice,
+      skipAutoRestore: true,
+    });
+
+    return { restoredQ, restoredMode, restoredNotes };
+  };
+
+  const handleAnalyzeVaultPayload = (
+    payload: DecryptedVaultPayload,
+    restoredAttachments: PreparedAnswerAttachment[],
+    entry: EncryptedVaultEntryMeta,
+  ) => {
+    const { restoredQ, restoredMode, restoredNotes } = handleLoadVaultPayload(
+      payload,
+      restoredAttachments,
+      entry,
+    );
+
+    const typedMd =
+      restoredMode === 'typed'
+        ? serializeAnswerPageToMarkdown(
+            hydrateSegmentsFromVaultPayload(payload.canvasBlocks, payload.typedAnswer),
+          )
+        : restoredNotes;
+
+    if (restoredMode !== 'typed' && restoredAttachments.length === 0) {
+      setAnalysisError(
+        restoredMode === 'pdf'
+          ? 'No saved PDF was found in this vault entry. Please select a PDF file.'
+          : 'No saved page photos were found in this vault entry. Please select images.',
+      );
+      return;
+    }
+
+    if (restoredMode === 'typed' && typedMd.length < 25) {
+      setAnalysisError('This saved typed answer has fewer than 25 characters to evaluate.');
+      return;
+    }
+
+    void runAnalysisWithResolvedInputs({
+      question: restoredQ,
+      mode: restoredMode,
+      typedMd,
+      resolvedAttachments: restoredAttachments,
+    });
   };
 
   // =========================================================================
@@ -1225,6 +1728,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
           onRequestUnlockVault={() => onRequestUnlockVault()}
           onRefreshVault={refreshVaultEntries}
           onLoadDecryptedIntoStudio={handleLoadVaultPayload}
+          onAnalyzeDecryptedInStudio={handleAnalyzeVaultPayload}
         />
       </div>
     );
@@ -1330,11 +1834,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             <button
               key={id}
               type="button"
-              onClick={() => {
-                setAnswerMode(id);
-                setAttachments([]);
-                setUploadError(null);
-              }}
+              onClick={() => handleSwitchAnswerMode(id)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                 answerMode === id
                   ? 'bg-white text-slate-900 shadow-xs'
@@ -1411,6 +1911,43 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             </button>
           </div>
 
+          {isRestoringVaultFiles && (
+            <div className="flex items-center gap-2 text-xs text-sky-700 bg-sky-50 border border-sky-200 px-3 py-2 rounded-lg">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>Decrypting your saved answer file from Private Vault…</span>
+            </div>
+          )}
+
+          {!isRestoringVaultFiles &&
+            attachments.length === 0 &&
+            matchingSavedFileVaultEntry &&
+            matchingSavedFileVaultEntry.encryptionAlgo === 'AES-256-GCM-WRAPPED' && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs bg-emerald-50 border border-emerald-200 text-emerald-900 px-3 py-2.5 rounded-lg">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <span>
+                    A saved{' '}
+                    {matchingSavedFileVaultEntry.mode === 'pdf' ? 'answer PDF' : 'handwritten photo set'}{' '}
+                    for this question is already in your Private Vault.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleManualLoadSavedVaultFile()}
+                  className="px-3 py-1.5 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-md shrink-0 cursor-pointer"
+                >
+                  Load Saved {matchingSavedFileVaultEntry.mode === 'pdf' ? 'PDF' : 'Photos'}
+                </button>
+              </div>
+            )}
+
+          {restoredVaultNotice && attachments.length > 0 && (
+            <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-lg flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+              <span>{restoredVaultNotice}</span>
+            </p>
+          )}
+
           {uploadError && (
             <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg">
               {uploadError}
@@ -1438,13 +1975,38 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                       <p className="text-xs font-medium text-slate-900 truncate">{att.fileName}</p>
                       <p className="text-[11px] font-mono text-slate-500">
                         {(att.sizeBytes / 1024).toFixed(0)} KB
+                        {att.sourceVaultEntryId ? ' · Saved in Vault' : ''}
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
                     aria-label={`Remove ${att.fileName}`}
-                    onClick={() => setAttachments((prev) => prev.filter((a) => a.id !== att.id))}
+                    onClick={() => {
+                      const next = attachments.filter((a) => a.id !== att.id);
+                      setAttachments(next);
+                      if (activeQuestion) {
+                        setAttachmentsByQuestionId((prev) => {
+                          if (next.length === 0) {
+                            const copy = { ...prev };
+                            delete copy[activeQuestion.id];
+                            return copy;
+                          }
+                          return {
+                            ...prev,
+                            [activeQuestion.id]: {
+                              mode: answerMode,
+                              attachments: next,
+                              notes: uploadNotes,
+                            },
+                          };
+                        });
+                        if (next.length === 0) {
+                          manuallyClearedVaultQuestionsRef.current.add(activeQuestion.id);
+                          setRestoredVaultNotice(null);
+                        }
+                      }
+                    }}
                     className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -1475,6 +2037,11 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
           {analysisError}
         </div>
       )}
+      {fallbackModelBanner && (
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+          {fallbackModelBanner}
+        </div>
+      )}
       {vaultSaveBanner && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 inline-flex items-center gap-2 w-full">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -1484,7 +2051,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
 
       {/* Clean Bottom Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 pb-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={isSavingVault || !communityUser}
@@ -1498,11 +2065,23 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             )}
             Encrypt &amp; Save (Passkey)
           </button>
+
+          {activePaper.questions.length > 1 && (
+            <button
+              type="button"
+              disabled={!communityUser}
+              onClick={() => setBatchModalOpen(true)}
+              className="px-3.5 py-2 text-xs font-semibold bg-white border border-sky-200 hover:border-sky-400 text-sky-900 rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Layers className="w-3.5 h-3.5 text-sky-600" />
+              Batch Paper ({activePaper.questions.length}Q · 1 AI Call)
+            </button>
+          )}
         </div>
 
         <button
           type="button"
-          disabled={isAnalyzing || !communityUser}
+          disabled={isAnalyzing || isRestoringVaultFiles || !communityUser}
           onClick={() => void handleRunAiAnalysis()}
           className="px-5 py-2.5 text-xs font-semibold bg-sky-600 hover:bg-sky-700 disabled:opacity-45 text-white rounded-lg inline-flex items-center gap-2 shadow-xs cursor-pointer"
         >
@@ -1510,6 +2089,11 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
               Evaluating with CA Craft AI...
+            </>
+          ) : isRestoringVaultFiles ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Loading Saved File from Vault...
             </>
           ) : (
             <>
@@ -1547,6 +2131,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             onClick={() => {
               handleManualSave();
               setIsFullScreen(false);
+              timerStateRef.current = pauseWallClockTimer(timerStateRef.current);
               setTimerRunning(false);
               setActivePaper(null);
             }}
@@ -1603,8 +2188,10 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                 onSubmit={(e) => {
                   e.preventDefault();
                   const mins = Math.min(240, Math.max(1, Number(customTimerMinsInput) || 15));
-                  setTimerInitialSeconds(mins * 60);
-                  setTimerSecondsLeft(mins * 60);
+                  const nextSecs = mins * 60;
+                  timerStateRef.current = createWallClockTimer(nextSecs, { running: timerRunning });
+                  setTimerInitialSeconds(nextSecs);
+                  setTimerSecondsLeft(nextSecs);
                   setEditingTimerMins(false);
                 }}
                 className="flex items-center gap-1"
@@ -1641,7 +2228,17 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             <button
               type="button"
               aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
-              onClick={() => setTimerRunning((r) => !r)}
+              onClick={() => {
+                if (timerRunning) {
+                  timerStateRef.current = pauseWallClockTimer(timerStateRef.current);
+                  setTimerSecondsLeft(readWallClockTimer(timerStateRef.current).remainingSeconds);
+                  setTimerRunning(false);
+                } else {
+                  if (readWallClockTimer(timerStateRef.current).remainingMs <= 0) return;
+                  timerStateRef.current = resumeWallClockTimer(timerStateRef.current);
+                  setTimerRunning(true);
+                }
+              }}
               className="p-0.5 text-slate-600 hover:text-slate-900 cursor-pointer"
             >
               {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -1650,6 +2247,9 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
               type="button"
               aria-label="Reset timer"
               onClick={() => {
+                timerStateRef.current = createWallClockTimer(timerInitialSeconds, {
+                  running: false,
+                });
                 setTimerSecondsLeft(timerInitialSeconds);
                 setTimerRunning(false);
               }}
@@ -1674,6 +2274,18 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
               <span className="font-mono text-[11px] opacity-80">({savedVars.length})</span>
             )}
           </button>
+
+          {activePaper.questions.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setBatchModalOpen(true)}
+              title="Upload 1 combined PDF to split & save per question, or merge question-wise PDFs into 1 AI batch call"
+              className="px-2.5 py-1.5 text-xs font-semibold bg-sky-50 border border-sky-200 hover:bg-sky-100 text-sky-900 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5 text-sky-600" />
+              <span className="hidden sm:inline">Batch Paper</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1752,11 +2364,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         isFullScreen={isFullScreen}
         questionPane={questionPaneContent}
         workspacePane={workspacePaneContent}
-        onQuickOpenMode={(nextMode) => {
-          setAnswerMode(nextMode);
-          setAttachments([]);
-          setUploadError(null);
-        }}
+        onQuickOpenMode={(nextMode) => handleSwitchAnswerMode(nextMode)}
       />
 
       {/* ON-DEMAND FLOATING RESIZABLE NUMPAD CALCULATOR */}
@@ -1785,6 +2393,97 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         onRequestUnlockVault={() => onRequestUnlockVault()}
         onRefreshVault={refreshVaultEntries}
         onLoadDecryptedIntoStudio={handleLoadVaultPayload}
+        onAnalyzeDecryptedInStudio={handleAnalyzeVaultPayload}
+      />
+
+      {/* MULTI-QUESTION BATCH ANALYZE & SMART PDF SPLIT/MERGE MODAL */}
+      <DescriptiveBatchModal
+        key={activePaper.testId}
+        isOpen={batchModalOpen}
+        onClose={() => setBatchModalOpen(false)}
+        paper={activePaper}
+        communityUser={communityUser}
+        activeVaultKey={activeVaultKey}
+        onRequestUnlockVault={onRequestUnlockVault}
+        vaultEntries={vaultEntries}
+        pagesByQuestionId={pagesByQuestionId}
+        attachmentsByQuestionId={
+          activeQuestion
+            ? {
+                ...attachmentsByQuestionId,
+                ...(attachments.length > 0 || uploadNotes.trim()
+                  ? {
+                      [activeQuestion.id]: {
+                        mode: answerMode,
+                        attachments,
+                        notes: uploadNotes,
+                      },
+                    }
+                  : {}),
+              }
+            : attachmentsByQuestionId
+        }
+        onAttachQuestionFileInSession={(questionId, mode, prepared) => {
+          setAttachmentsByQuestionId((prev) => ({
+            ...prev,
+            [questionId]: {
+              mode,
+              attachments: prepared,
+              notes: prev[questionId]?.notes || '',
+            },
+          }));
+          if (activeQuestion && activeQuestion.id === questionId) {
+            setAnswerMode(mode);
+            setAttachments(prepared);
+          }
+        }}
+        onBatchResultsApplied={({
+          results,
+          evaluatedAt,
+          usedFallbackModel,
+          splitAttachmentsByQuestionId,
+        }) => {
+          if (results.length > 0) {
+            setEvaluationsByQuestionId((prev) => {
+              const next = { ...prev };
+              for (const r of results) {
+                next[r.questionId] = { evaluation: r.evaluation, evaluatedAt };
+              }
+              return next;
+            });
+          }
+          if (usedFallbackModel) {
+            setFallbackModelBanner(
+              'Primary Flash quota was temporarily busy, so this batch automatically completed using Gemini Flash-Lite fallback.',
+            );
+          }
+          if (splitAttachmentsByQuestionId) {
+            setAttachmentsByQuestionId((prev) => {
+              const next = { ...prev };
+              for (const [qId, atts] of Object.entries(splitAttachmentsByQuestionId)) {
+                next[qId] = {
+                  mode: 'pdf',
+                  attachments: atts,
+                  notes: prev[qId]?.notes || '',
+                };
+              }
+              return next;
+            });
+            if (activeQuestion && splitAttachmentsByQuestionId[activeQuestion.id]) {
+              setAnswerMode('pdf');
+              setAttachments(splitAttachmentsByQuestionId[activeQuestion.id]);
+            }
+          }
+        }}
+        onVaultUpdated={refreshVaultEntries}
+        onJumpToQuestionReport={(questionId) => {
+          const idx = activePaper.questions.findIndex((q) => q.id === questionId);
+          if (idx >= 0 && idx !== activeQuestionIdx) {
+            switchToQuestionIndex(idx);
+          }
+          setDrawerInitialTab('report');
+          setDrawerOpen(true);
+        }}
       />
     </div>
   );

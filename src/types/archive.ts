@@ -405,6 +405,8 @@ export interface PreparedAnswerAttachment {
   bytes: Uint8Array;
   base64Data: string;
   previewUrl?: string;
+  sourceVaultEntryId?: string;
+  savedAtIso?: string;
 }
 
 export interface EncryptedVaultEntryMeta {

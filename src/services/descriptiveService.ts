@@ -7,6 +7,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   type Timestamp,
 } from 'firebase/firestore';
@@ -38,10 +39,13 @@ import {
   splitCipherBase64IntoChunks,
   VAULT_ENCRYPTION_ALGO,
 } from '../utils/vaultCrypto';
+import { normalizeVaultQuestionKey } from '../utils/descriptiveVaultHydration';
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 export const MAX_IMAGES_PER_QUESTION = 6;
-export const MAX_PDF_ANALYSIS_BYTES = 7.5 * 1024 * 1024; // 7.5 MB for Gemini analysis
+export const MAX_PDF_ANALYSIS_BYTES = 7.5 * 1024 * 1024; // 7.5 MB for single-question Gemini analysis
+export const MAX_BATCH_PDF_BYTES = 13.5 * 1024 * 1024; // 13.5 MB for combined multi-question batch analysis
+export const MAX_BATCH_QUESTIONS = 10;
 export const MAX_PDF_VAULT_BYTES = 3.1 * 1024 * 1024; // ~3.1 MB fits safely in <= 12 encrypted Firestore chunks
 export const MAX_TOTAL_VAULT_CHUNKS = 12;
 
@@ -211,7 +215,12 @@ export async function analyzeDescriptiveAnswerWithGemini(params: {
   mode: DescriptiveAnswerMode;
   typedAnswer?: string;
   attachments?: PreparedAnswerAttachment[];
-}): Promise<{ evaluation: DescriptiveEvaluation; evaluatedAt: string; model: string }> {
+}): Promise<{
+  evaluation: DescriptiveEvaluation;
+  evaluatedAt: string;
+  model: string;
+  usedFallbackModel: boolean;
+}> {
   const idToken = await params.user.getIdToken();
   const analyzeEndpoint = `${DRIVE_CONFIG.apiBaseUrl}/api/descriptive/analyze`;
 
@@ -248,6 +257,7 @@ export async function analyzeDescriptiveAnswerWithGemini(params: {
     evaluation?: DescriptiveEvaluation;
     evaluatedAt?: string;
     model?: string;
+    usedFallbackModel?: boolean;
     error?: string;
   };
 
@@ -271,6 +281,94 @@ export async function analyzeDescriptiveAnswerWithGemini(params: {
     evaluation: data.evaluation,
     evaluatedAt: data.evaluatedAt || new Date().toISOString(),
     model: data.model || 'gemini-helium',
+    usedFallbackModel: Boolean(data.usedFallbackModel),
+  };
+}
+
+export interface BatchQuestionAnalysisInput {
+  question: DescriptiveQuestion;
+  mode: DescriptiveAnswerMode;
+  typedAnswer?: string;
+  pdfPageRangeLabel?: string;
+}
+
+export async function analyzeDescriptiveBatchWithGemini(params: {
+  user: User;
+  subjectName: string;
+  combinedPdf?: { fileName: string; mimeType: 'application/pdf'; base64Data: string } | null;
+  items: BatchQuestionAnalysisInput[];
+}): Promise<{
+  results: Array<{ questionId: string; evaluation: DescriptiveEvaluation }>;
+  evaluatedAt: string;
+  model: string;
+  usedFallbackModel: boolean;
+}> {
+  if (params.items.length === 0) {
+    throw new Error('Select at least 1 question for batch AI evaluation.');
+  }
+  if (params.items.length > MAX_BATCH_QUESTIONS) {
+    throw new Error(`Batch AI evaluation supports up to ${MAX_BATCH_QUESTIONS} questions at once.`);
+  }
+
+  const idToken = await params.user.getIdToken();
+  const batchEndpoint = `${DRIVE_CONFIG.apiBaseUrl}/api/descriptive/analyze-batch`;
+
+  const res = await fetch(batchEndpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      subjectName: params.subjectName,
+      combinedPdf: params.combinedPdf || null,
+      items: params.items.map((item) => ({
+        questionId: item.question.id,
+        questionRef: item.question.questionRef || item.question.questionNo || 'Q',
+        questionTitle: item.question.title,
+        commonScenario: item.question.commonScenario || '',
+        questionPrompt: item.question.prompt,
+        maxMarks: item.question.marks,
+        expectedKeyPoints: item.question.expectedKeyPoints,
+        suggestedAnswer: item.question.suggestedAnswer,
+        markingScheme: item.question.markingScheme,
+        markingRubric: item.question.markingRubric,
+        mode: item.mode,
+        typedAnswer: item.typedAnswer?.trim() || '',
+        pdfPageRangeLabel: item.pdfPageRangeLabel || '',
+      })),
+    }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    results?: Array<{ questionId: string; evaluation: DescriptiveEvaluation }>;
+    evaluatedAt?: string;
+    model?: string;
+    usedFallbackModel?: boolean;
+    error?: string;
+  };
+
+  if (!res.ok || !Array.isArray(data.results)) {
+    if (res.status === 404 || res.status === 405) {
+      throw new Error(
+        'Batch AI endpoint (/api/descriptive/analyze-batch) was not found on your API proxy. If using GitHub Pages, re-deploy the latest cloudflare-worker/worker.js to your Cloudflare Worker.',
+      );
+    }
+    if (res.status === 413) {
+      throw new Error(
+        'The combined batch PDF is too large for a single AI request (limit 13.5 MB). Compress the PDF or split into two smaller batches.',
+      );
+    }
+    throw new Error(
+      data.error || `Batch AI evaluation failed (HTTP ${res.status}). Please try again.`,
+    );
+  }
+
+  return {
+    results: data.results,
+    evaluatedAt: data.evaluatedAt || new Date().toISOString(),
+    model: data.model || 'gemini-helium',
+    usedFallbackModel: Boolean(data.usedFallbackModel),
   };
 }
 
@@ -392,8 +490,7 @@ export async function saveSubmissionToEncryptedVault(params: {
     throw new Error('Typed answer payload is too large for a single encrypted vault entry.');
   }
 
-  const safeQuestionId =
-    params.question.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80) || 'custom_question';
+  const safeQuestionId = normalizeVaultQuestionKey(params.question.id);
 
   const parentRef = doc(db, 'descriptiveSubmissions', submissionId);
   try {
@@ -651,4 +748,60 @@ export async function deleteEncryptedVaultEntry(entryId: string, user: User): Pr
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `descriptiveSubmissions/${entryId}`);
   }
+}
+
+/**
+ * Updates an existing AES-256-GCM-WRAPPED vault entry's encrypted metadata payload
+ * with a newly generated AI evaluation report WITHOUT re-uploading or duplicating
+ * any encrypted PDF/image binary chunks.
+ */
+export async function updateVaultEntryEvaluation(params: {
+  entry: EncryptedVaultEntryMeta;
+  user: User;
+  vaultKey: CryptoKey;
+  evaluation: DescriptiveEvaluation;
+  evaluatedAt?: string;
+}): Promise<DecryptedVaultPayload> {
+  if (!params.user.email || !params.user.emailVerified) {
+    throw new Error('Verified email is required to sync AI reports to your Private Vault.');
+  }
+  if (params.entry.encryptionAlgo !== 'AES-256-GCM-WRAPPED') {
+    throw new Error('Only password-unlocked vault entries support automatic report syncing.');
+  }
+
+  const existingPayload = await decryptVaultEntryPayload({
+    entry: params.entry,
+    user: params.user,
+    vaultKey: params.vaultKey,
+  });
+
+  const updatedPayload: DecryptedVaultPayload = {
+    ...existingPayload,
+    evaluation: params.evaluation,
+    savedAt: params.evaluatedAt || new Date().toISOString(),
+  };
+
+  const reEncrypted = await encryptJsonForVault({
+    data: updatedPayload,
+    key: params.vaultKey,
+    email: params.user.email,
+    uid: params.user.uid,
+    submissionId: params.entry.id,
+  });
+
+  if (reEncrypted.cipherBase64.length > 240_000) {
+    throw new Error('Updated encrypted vault payload exceeds the single-document limit.');
+  }
+
+  try {
+    await updateDoc(doc(db, 'descriptiveSubmissions', params.entry.id), {
+      payloadIvHex: reEncrypted.ivHex,
+      encryptedPayload: reEncrypted.cipherBase64,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `descriptiveSubmissions/${params.entry.id}`);
+  }
+
+  return updatedPayload;
 }

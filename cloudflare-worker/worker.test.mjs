@@ -337,4 +337,218 @@ test('CA Craft subject routing loads only the matching ICAI Exam Craft guide and
   assert.match(frPrompt, /Ind AS 103 Bargain Purchase/);
 });
 
+test('POST /api/descriptive/analyze automatically falls back to gemini-3.5-flash-lite on 429 rate limit', async () => {
+  resetJwksCacheForTests();
+  const { publicJwk, signJwt } = await createTestRsaSigner('kid-fallback-1');
+  const validJwt = await signJwt();
+  const originalFetch = globalThis.fetch;
+  const calledModels = [];
+
+  globalThis.fetch = async (url, init) => {
+    const href = String(url);
+    if (href.includes('service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [publicJwk] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (href.includes('generativelanguage.googleapis.com/v1beta/interactions')) {
+      const parsedBody = JSON.parse(init.body);
+      calledModels.push(parsedBody.model);
+      if (parsedBody.model === 'gemini-helium') {
+        return new Response(
+          JSON.stringify({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded' } }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: 'int_fallback',
+          status: 'completed',
+          output_text: JSON.stringify({
+            totalMarks: 6,
+            awardedMarks: 5,
+            overallSummary: 'Evaluated cleanly via Flash-Lite fallback.',
+            presentationFeedback: 'Clear working notes.',
+            missingConcepts: [],
+            rubric: [
+              {
+                criterion: 'NRV Computation',
+                maxMarks: 6,
+                awardedMarks: 5,
+                status: 'partial',
+                comment: 'Minor rounding difference.',
+              },
+            ],
+            icaiSuggestedApproach: 'Compare cost vs NRV item by item.',
+          }),
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    throw new Error(`Unexpected fetch URL: ${href}`);
+  };
+
+  try {
+    const req = new Request('https://proxy.example.workers.dev/api/descriptive/analyze', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${validJwt}`,
+      },
+      body: JSON.stringify({
+        subjectName: 'Financial Reporting',
+        questionTitle: 'Q1 Ind AS 2 Inventory',
+        questionPrompt: 'Compute closing inventory value under Ind AS 2.',
+        maxMarks: 6,
+        mode: 'typed',
+        typedAnswer: 'Under Ind AS 2, inventory is valued at lower of Cost or NRV on item-by-item basis.',
+      }),
+    });
+
+    const res = await worker.fetch(req, MOCK_ENV);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.deepEqual(calledModels, ['gemini-helium', 'gemini-3.5-flash-lite']);
+    assert.equal(data.model, 'gemini-3.5-flash-lite');
+    assert.equal(data.usedFallbackModel, true);
+    assert.equal(data.evaluation.awardedMarks, 5);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('POST /api/descriptive/analyze-batch evaluates multiple questions in ONE Gemini request with page-range mapping', async () => {
+  resetJwksCacheForTests();
+  const { publicJwk, signJwt } = await createTestRsaSigner('kid-batch-1');
+  const validJwt = await signJwt();
+  const originalFetch = globalThis.fetch;
+  let geminiCalls = 0;
+  let capturedBody = null;
+
+  globalThis.fetch = async (url, init) => {
+    const href = String(url);
+    if (href.includes('service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [publicJwk] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (href.includes('generativelanguage.googleapis.com/v1beta/interactions')) {
+      geminiCalls += 1;
+      capturedBody = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({
+          id: 'int_batch_1',
+          status: 'completed',
+          output_text: JSON.stringify({
+            results: [
+              {
+                questionId: 'q_1a',
+                evaluation: {
+                  totalMarks: 6,
+                  awardedMarks: 4.5,
+                  overallSummary: 'Good Ind AS 2 analysis.',
+                  presentationFeedback: 'Clean table.',
+                  missingConcepts: ['Mention abnormal loss exclusion'],
+                  rubric: [
+                    {
+                      criterion: 'Cost vs NRV',
+                      maxMarks: 6,
+                      awardedMarks: 4.5,
+                      status: 'partial',
+                      comment: 'Correct NRV.',
+                    },
+                  ],
+                  icaiSuggestedApproach: 'Exclude abnormal waste.',
+                },
+              },
+              {
+                questionId: 'q_1b',
+                evaluation: {
+                  totalMarks: 6,
+                  awardedMarks: 5.5,
+                  overallSummary: 'Strong Ind AS 23 borrowing costs.',
+                  presentationFeedback: 'Good capitalization rate working note.',
+                  missingConcepts: [],
+                  rubric: [
+                    {
+                      criterion: 'Capitalization Rate',
+                      maxMarks: 6,
+                      awardedMarks: 5.5,
+                      status: 'partial',
+                      comment: 'Accurate weighted average rate.',
+                    },
+                  ],
+                  icaiSuggestedApproach: 'Capitalize general borrowings using weighted average rate.',
+                },
+              },
+            ],
+          }),
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    throw new Error(`Unexpected fetch URL: ${href}`);
+  };
+
+  try {
+    const req = new Request('https://proxy.example.workers.dev/api/descriptive/analyze-batch', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${validJwt}`,
+      },
+      body: JSON.stringify({
+        subjectName: 'Financial Reporting',
+        combinedPdf: {
+          fileName: 'full-paper.pdf',
+          mimeType: 'application/pdf',
+          base64Data: 'JVBERi0xLjQKMSAwIG9iago8PAo+PgplbmRvYmoKdHJhaWxlcgo8PAo+Pgo=',
+          totalPages: 6,
+        },
+        items: [
+          {
+            questionId: 'q_1a',
+            questionRef: 'Q1(a)',
+            questionTitle: 'Ind AS 2 Inventories',
+            commonScenario: 'Alpha Ltd manufactures specialty chemicals.',
+            questionPrompt: 'Calculate closing inventory value.',
+            maxMarks: 6,
+            mode: 'pdf',
+            pdfPageRangeLabel: '1-3',
+          },
+          {
+            questionId: 'q_1b',
+            questionRef: 'Q1(b)',
+            questionTitle: 'Ind AS 23 Borrowing Costs',
+            commonScenario: 'Alpha Ltd manufactures specialty chemicals.',
+            questionPrompt: 'Calculate borrowing cost eligible for capitalization.',
+            maxMarks: 6,
+            mode: 'pdf',
+            pdfPageRangeLabel: '4-6',
+          },
+        ],
+      }),
+    });
+
+    const res = await worker.fetch(req, MOCK_ENV);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(geminiCalls, 1);
+    assert.equal(data.results.length, 2);
+    assert.equal(data.results[0].questionId, 'q_1a');
+    assert.equal(data.results[0].evaluation.awardedMarks, 4.5);
+    assert.equal(data.results[1].questionId, 'q_1b');
+    assert.equal(data.results[1].evaluation.awardedMarks, 5.5);
+    assert.equal(capturedBody.input[0].type, 'document');
+    assert.match(capturedBody.input[1].text, /page\(s\) 1-3/i);
+    assert.match(capturedBody.input[1].text, /page\(s\) 4-6/i);
+    assert.match(capturedBody.input[1].text, /Same as Q1\(a\)/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
 

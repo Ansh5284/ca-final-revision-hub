@@ -105,3 +105,104 @@ export function getTimerUrgencyLabel(urgency: TimerUrgency, isPaused: boolean): 
   if (urgency === 'warning') return 'Running low';
   return 'On pace';
 }
+
+export interface WallClockTimerState {
+  remainingAnchorMs: number;
+  elapsedAnchorMs: number;
+  startedAtMs: number | null;
+}
+
+export interface WallClockTimerReading {
+  remainingSeconds: number;
+  elapsedSeconds: number;
+  remainingMs: number;
+  elapsedMs: number;
+  expired: boolean;
+}
+
+/**
+ * Creates a wall-clock anchored timer state that tracks real elapsed/remaining time
+ * across browser throttling, background tabs, screensavers, and system sleep.
+ */
+export function createWallClockTimer(
+  initialSeconds: number,
+  options?: { running?: boolean; nowMs?: number; initialElapsedSeconds?: number },
+): WallClockTimerState {
+  const safeInitialMs = Math.max(0, Math.round(initialSeconds * 1000));
+  const safeElapsedMs = Math.max(0, Math.round((options?.initialElapsedSeconds ?? 0) * 1000));
+  const running = options?.running ?? true;
+  const nowMs = options?.nowMs ?? Date.now();
+  return {
+    remainingAnchorMs: safeInitialMs,
+    elapsedAnchorMs: safeElapsedMs,
+    startedAtMs: running ? nowMs : null,
+  };
+}
+
+/**
+ * Computes current countdown remaining seconds and elapsed seconds from wall-clock time.
+ */
+export function readWallClockTimer(
+  state: WallClockTimerState,
+  nowMs: number = Date.now(),
+): WallClockTimerReading {
+  const deltaMs = state.startedAtMs === null ? 0 : Math.max(0, nowMs - state.startedAtMs);
+  const remainingMs = Math.max(0, state.remainingAnchorMs - deltaMs);
+  const elapsedMs = state.elapsedAnchorMs + deltaMs;
+  return {
+    remainingSeconds: Math.ceil(remainingMs / 1000),
+    elapsedSeconds: Math.floor(elapsedMs / 1000),
+    remainingMs,
+    elapsedMs,
+    expired: remainingMs <= 0,
+  };
+}
+
+/**
+ * Freezes the timer at the current wall-clock timestamp while preserving sub-second precision.
+ */
+export function pauseWallClockTimer(
+  state: WallClockTimerState,
+  nowMs: number = Date.now(),
+): WallClockTimerState {
+  if (state.startedAtMs === null) return state;
+  const reading = readWallClockTimer(state, nowMs);
+  return {
+    remainingAnchorMs: reading.remainingMs,
+    elapsedAnchorMs: reading.elapsedMs,
+    startedAtMs: null,
+  };
+}
+
+/**
+ * Resumes a paused timer from the current wall-clock timestamp without counting paused duration.
+ */
+export function resumeWallClockTimer(
+  state: WallClockTimerState,
+  nowMs: number = Date.now(),
+): WallClockTimerState {
+  if (state.startedAtMs !== null) return state;
+  return {
+    ...state,
+    startedAtMs: nowMs,
+  };
+}
+
+/**
+ * Resets the countdown portion while optionally preserving elapsed time (e.g. changing quiz preset).
+ */
+export function resetWallClockCountdown(
+  state: WallClockTimerState,
+  nextSeconds: number,
+  options?: { running?: boolean; preserveElapsed?: boolean; nowMs?: number },
+): WallClockTimerState {
+  const nowMs = options?.nowMs ?? Date.now();
+  const reading = readWallClockTimer(state, nowMs);
+  const running = options?.running ?? state.startedAtMs !== null;
+  return {
+    remainingAnchorMs: Math.max(0, Math.round(nextSeconds * 1000)),
+    elapsedAnchorMs: options?.preserveElapsed ? reading.elapsedMs : 0,
+    startedAtMs: running ? nowMs : null,
+  };
+}
+
