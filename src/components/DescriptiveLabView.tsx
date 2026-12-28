@@ -15,7 +15,6 @@ import {
   FileText,
   FileUp,
   Image as ImageIcon,
-  KeyRound,
   Loader2,
   Lock,
   Maximize2,
@@ -81,13 +80,14 @@ import {
 import { DescriptiveVaultDrawer } from './DescriptiveVaultDrawer';
 import { FloatingCalculatorWidget } from './FloatingCalculatorWidget';
 import { ResizableStudioSplit } from './ResizableStudioSplit';
-import { validateVaultPassphrase } from '../utils/vaultCrypto';
 
 interface DescriptiveLabViewProps {
   descriptiveTests: DescriptiveTestPaper[];
   defaultSubjectId?: SubjectId;
   communityUser: User | null;
   authReady: boolean;
+  activeVaultKey: CryptoKey | null;
+  onRequestUnlockVault: (onUnlocked?: (key: CryptoKey) => void) => void;
 }
 
 type HubMode = 'date' | 'standard' | 'random' | 'custom';
@@ -97,6 +97,8 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   defaultSubjectId = 'fr',
   communityUser,
   authReady,
+  activeVaultKey,
+  onRequestUnlockVault,
 }) => {
   // Hub Discovery State
   const [selectedSubjectId, setSelectedSubjectId] = useState<SubjectId>(defaultSubjectId);
@@ -165,12 +167,8 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   const [drawerInitialTab, setDrawerInitialTab] = useState<'report' | 'vault'>('report');
   const [vaultEntries, setVaultEntries] = useState<EncryptedVaultEntryMeta[]>([]);
   const [isLoadingVault, setIsLoadingVault] = useState(false);
-  const [vaultPassphrase, setVaultPassphrase] = useState('');
   const [isSavingVault, setIsSavingVault] = useState(false);
   const [vaultSaveBanner, setVaultSaveBanner] = useState<string | null>(null);
-  const [passkeyModalOpen, setPasskeyModalOpen] = useState(false);
-  const [passkeyModalInput, setPasskeyModalInput] = useState('');
-  const [passkeyModalError, setPasskeyModalError] = useState<string | null>(null);
 
   const canvasEditorRef = useRef<CanvasEditorHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -482,7 +480,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     }
   };
 
-  const executeEncryptedVaultSave = async (passphraseToUse: string) => {
+  const executeEncryptedVaultSave = async (vaultKeyToUse: CryptoKey) => {
     if (!activeQuestion || !communityUser) return;
     setIsSavingVault(true);
     setVaultSaveBanner(null);
@@ -494,7 +492,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
           : uploadNotes.trim();
       await saveSubmissionToEncryptedVault({
         user: communityUser,
-        passphrase: passphraseToUse,
+        vaultKey: vaultKeyToUse,
         question: activeQuestion,
         mode: answerMode,
         typedAnswer: typedMd,
@@ -503,8 +501,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         evaluation: activeEvalRecord?.evaluation,
         attachments: answerMode === 'typed' ? [] : attachments,
       });
-      setVaultPassphrase(passphraseToUse);
-      setVaultSaveBanner('Encrypted with your passkey and saved privately to Firebase.');
+      setVaultSaveBanner('Automatically encrypted with your account key and saved privately to Firebase.');
       await refreshVaultEntries();
     } catch (err) {
       setAnalysisError(
@@ -516,12 +513,12 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   };
 
   const handleRequestEncryptedSave = () => {
-    if (vaultPassphrase.trim().length >= 8) {
-      void executeEncryptedVaultSave(vaultPassphrase);
+    if (activeVaultKey) {
+      void executeEncryptedVaultSave(activeVaultKey);
     } else {
-      setPasskeyModalError(null);
-      setPasskeyModalInput('');
-      setPasskeyModalOpen(true);
+      onRequestUnlockVault((unlockedKey) => {
+        void executeEncryptedVaultSave(unlockedKey);
+      });
     }
   };
 
@@ -1224,9 +1221,8 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
           evaluatedAt={null}
           vaultEntries={vaultEntries}
           isLoadingVault={isLoadingVault}
-          vaultPassphrase={vaultPassphrase}
-          onUnlockPassphrase={setVaultPassphrase}
-          onLockVault={() => setVaultPassphrase('')}
+          activeVaultKey={activeVaultKey}
+          onRequestUnlockVault={() => onRequestUnlockVault()}
           onRefreshVault={refreshVaultEntries}
           onLoadDecryptedIntoStudio={handleLoadVaultPayload}
         />
@@ -1393,8 +1389,8 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                   : `Upload Handwritten Page Photos (1–${MAX_IMAGES_PER_QUESTION} pages)`}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Analyzed directly by CA Craft AI. Optional passkey encryption keeps saved copies
-                unreadable to everyone else, including admins.
+                Analyzed directly by CA Craft AI. Saving to vault automatically encrypts your files
+                using your login password&apos;s key—unreadable to everyone else, including admins.
               </p>
             </div>
             <input
@@ -1785,77 +1781,11 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         evaluatedAt={activeEvalRecord?.evaluatedAt || null}
         vaultEntries={vaultEntries}
         isLoadingVault={isLoadingVault}
-        vaultPassphrase={vaultPassphrase}
-        onUnlockPassphrase={setVaultPassphrase}
-        onLockVault={() => setVaultPassphrase('')}
+        activeVaultKey={activeVaultKey}
+        onRequestUnlockVault={() => onRequestUnlockVault()}
         onRefreshVault={refreshVaultEntries}
         onLoadDecryptedIntoStudio={handleLoadVaultPayload}
       />
-
-      {/* QUICK PASSKEY PROMPT MODAL FOR ENCRYPT & SAVE */}
-      {passkeyModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-md p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 inline-flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-emerald-700" />
-                Set Private Vault Passkey
-              </h3>
-              <button
-                type="button"
-                aria-label="Close passkey modal"
-                onClick={() => setPasskeyModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Your answer and any uploaded PDF/images are encrypted in your browser with AES-256-GCM
-              using this passkey + your verified email before uploading to Firebase. Admins cannot
-              read it.
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const err = validateVaultPassphrase(passkeyModalInput);
-                if (err) {
-                  setPasskeyModalError(err);
-                  return;
-                }
-                setPasskeyModalOpen(false);
-                void executeEncryptedVaultSave(passkeyModalInput);
-              }}
-              className="space-y-3"
-            >
-              <input
-                type="password"
-                autoFocus
-                value={passkeyModalInput}
-                onChange={(e) => setPasskeyModalInput(e.target.value)}
-                placeholder="Enter a private passkey (min 8 characters)"
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"
-              />
-              {passkeyModalError && <p className="text-xs text-rose-600">{passkeyModalError}</p>}
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPasskeyModalOpen(false)}
-                  className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 rounded-lg cursor-pointer"
-                >
-                  Encrypt &amp; Save
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

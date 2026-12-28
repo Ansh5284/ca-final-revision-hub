@@ -414,7 +414,7 @@ export interface EncryptedVaultEntryMeta {
   subjectId: SubjectId;
   questionId: string;
   mode: DescriptiveAnswerMode;
-  encryptionAlgo: 'AES-256-GCM-PBKDF2';
+  encryptionAlgo: 'AES-256-GCM-PBKDF2' | 'AES-256-GCM-WRAPPED';
   saltHex: string;
   payloadIvHex: string;
   encryptedPayload: string;

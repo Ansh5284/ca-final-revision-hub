@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { Loader2 } from 'lucide-react';
+import { AccountSecurityModal } from './components/AccountSecurityModal';
 import { AdminSuggestionsDrawer } from './components/AdminSuggestionsDrawer';
 import { BackgroundAudioBar } from './components/BackgroundAudioBar';
 import { ChapterSuggestionModal } from './components/ChapterSuggestionModal';
@@ -13,12 +14,23 @@ import { PopQuizView } from './components/PopQuizView';
 import { PreLandingView } from './components/PreLandingView';
 import { ProtectedViewerWindow } from './components/ProtectedViewerWindow';
 import { TopBar, type AppSection } from './components/TopBar';
+import {
+  EmailVerificationGate,
+  RecoveryKeyBackupModal,
+  VaultUnlockOrRecoveryModal,
+} from './components/VaultSecurityModals';
 import { WindowDock } from './components/WindowDock';
 import {
   auth,
+  changeFirebaseAccountPassword,
+  getRememberMePreference,
   isAdminUser,
-  signInCommunityWithGoogle,
+  refreshEmailVerification,
+  resendVerificationEmail,
+  sendPasswordReset,
+  signInWithEmailPassword,
   signOutCommunity,
+  signUpWithEmailPassword,
 } from './firebase';
 import {
   DRIVE_CONFIG,
@@ -38,6 +50,13 @@ import {
   fetchDriveQuizzes,
 } from './services/driveService';
 import { getAccessToken, googleSignIn, initAuth, logoutGoogle } from './services/googleAuth';
+import {
+  recoverAndRewrapVaultKey,
+  resetVaultWithFreshMasterKey,
+  rewrapVaultKeyForPasswordChange,
+  tryRestoreSessionVaultKey,
+  unlockOrInitializeVaultWithPassword,
+} from './services/vaultKeyringService';
 import type {
   ChapterGroup,
   DescriptiveTestPaper,
@@ -59,6 +78,7 @@ import {
   type AudioQueueState,
 } from './utils/audioQueue';
 import { buildDrivePreviewUrl } from './utils/driveNormalizer';
+import { forgetDeviceVaultKeyOnly } from './utils/vaultKeyStore';
 import {
   bringWindowToFront,
   buildStandaloneViewerUrl,
@@ -123,6 +143,20 @@ export default function App() {
   const [isSigningInApp, setIsSigningInApp] = useState(false);
   const [landingAuthError, setLandingAuthError] = useState<string | null>(null);
 
+  // Zero-knowledge Master Vault Key state (non-extractable CryptoKey held in memory / IndexedDB)
+  const [activeVaultKey, setActiveVaultKey] = useState<CryptoKey | null>(null);
+  const [vaultKeySource, setVaultKeySource] = useState<'memory' | 'indexeddb' | null>(null);
+  const [oneTimeRecoveryKey, setOneTimeRecoveryKey] = useState<string | null>(null);
+  const [vaultModalMode, setVaultModalMode] = useState<
+    'session_unlock' | 'password_reset_recovery' | null
+  >(null);
+  const [securityModalOpen, setSecurityModalOpen] = useState(false);
+
+  // Ephemeral in-memory-only refs (never persisted to storage) for smooth signup/recovery flows
+  const pendingSignupPasswordRef = useRef<{ password: string; rememberMe: boolean } | null>(null);
+  const pendingResetNewPasswordRef = useRef<string | null>(null);
+  const postUnlockCallbackRef = useRef<((key: CryptoKey) => void) | null>(null);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAdmin = useMemo(() => isAdminUser(communityUser), [communityUser]);
@@ -138,39 +172,270 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  // Mandatory sign-in handler invoked from PreLandingView CTAs
-  const handleLandingSignInOrEnter = useCallback(
-    async (targetSection: 'library' | 'feedback' = 'library') => {
+  // Mandatory Email & Password Sign-In (unwraps or initializes Master Vault Key automatically)
+  const handleEmailSignIn = useCallback(
+    async (params: { email: string; password: string; rememberMe: boolean }) => {
       setLandingAuthError(null);
-      if (communityUser) {
-        handleDismissPreLanding(targetSection);
-        return;
-      }
-
       setIsSigningInApp(true);
       try {
-        await signInCommunityWithGoogle();
-        handleDismissPreLanding(targetSection);
+        const user = await signInWithEmailPassword(params);
+        setCommunityUser(user);
+
+        if (!user.emailVerified) {
+          // Hold password strictly in memory for this tab so verifying email initializes vault seamlessly
+          pendingSignupPasswordRef.current = {
+            password: params.password,
+            rememberMe: params.rememberMe,
+          };
+          return;
+        }
+
+        const unlockResult = await unlockOrInitializeVaultWithPassword({
+          user,
+          loginPassword: params.password,
+          rememberOnDevice: params.rememberMe,
+        });
+
+        if (unlockResult.status === 'unlocked') {
+          setActiveVaultKey(unlockResult.key);
+          setVaultKeySource(params.rememberMe ? 'indexeddb' : 'memory');
+          if (unlockResult.createdNewKeyring && unlockResult.oneTimeRecoveryKey) {
+            setOneTimeRecoveryKey(unlockResult.oneTimeRecoveryKey);
+          }
+          setVaultModalMode(null);
+          pendingResetNewPasswordRef.current = null;
+        } else {
+          // User reset a forgotten password via email link -> prompt once to recover or reset vault key
+          pendingResetNewPasswordRef.current = params.password;
+          setActiveVaultKey(null);
+          setVaultKeySource(null);
+          setVaultModalMode('password_reset_recovery');
+        }
+
+        handleDismissPreLanding('library');
       } catch (err) {
-        const message =
-          err instanceof Error && err.message.includes('popup-closed-by-user')
-            ? 'Sign-in popup was closed before completing. Please sign in with Google to enter the Revision Hub.'
-            : err instanceof Error
-              ? err.message
-              : 'Could not complete Google Sign-In. Please allow popups and try again.';
-        setLandingAuthError(message);
+        setLandingAuthError(
+          err instanceof Error ? err.message : 'Sign-in failed. Please check your email and password.',
+        );
       } finally {
         setIsSigningInApp(false);
       }
     },
-    [communityUser, handleDismissPreLanding],
+    [handleDismissPreLanding],
   );
+
+  // Mandatory Email & Password Sign-Up (enforces strong policy + sends email verification link)
+  const handleEmailSignUp = useCallback(
+    async (params: {
+      displayName: string;
+      email: string;
+      password: string;
+      rememberMe: boolean;
+    }) => {
+      setLandingAuthError(null);
+      setIsSigningInApp(true);
+      try {
+        const user = await signUpWithEmailPassword(params);
+        // Keep password strictly in memory for this tab so once email verification completes we auto-create keyring
+        pendingSignupPasswordRef.current = {
+          password: params.password,
+          rememberMe: params.rememberMe,
+        };
+        setCommunityUser(user);
+      } catch (err) {
+        setLandingAuthError(
+          err instanceof Error ? err.message : 'Could not create account. Please try again.',
+        );
+      } finally {
+        setIsSigningInApp(false);
+      }
+    },
+    [],
+  );
+
+  const handleForgotPassword = useCallback(async (email: string) => {
+    setLandingAuthError(null);
+    setIsSigningInApp(true);
+    try {
+      await sendPasswordReset(email);
+    } finally {
+      setIsSigningInApp(false);
+    }
+  }, []);
+
+  const handleCheckEmailVerified = useCallback(async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    const isNowVerified = await refreshEmailVerification(current);
+    if (!isNowVerified || !auth.currentUser) return false;
+
+    const refreshedUser = auth.currentUser;
+    setCommunityUser(refreshedUser);
+
+    const pending = pendingSignupPasswordRef.current;
+    pendingSignupPasswordRef.current = null;
+    if (pending) {
+      try {
+        const res = await unlockOrInitializeVaultWithPassword({
+          user: refreshedUser,
+          loginPassword: pending.password,
+          rememberOnDevice: pending.rememberMe,
+        });
+        if (res.status === 'unlocked') {
+          setActiveVaultKey(res.key);
+          setVaultKeySource(pending.rememberMe ? 'indexeddb' : 'memory');
+          if (res.createdNewKeyring && res.oneTimeRecoveryKey) {
+            setOneTimeRecoveryKey(res.oneTimeRecoveryKey);
+          }
+        }
+      } catch {
+        // User can still unlock via password prompt if needed
+      }
+    }
+
+    handleDismissPreLanding('library');
+    return true;
+  }, [handleDismissPreLanding]);
+
+  const handleRequestUnlockVault = useCallback((onUnlocked?: (key: CryptoKey) => void) => {
+    postUnlockCallbackRef.current = onUnlocked || null;
+    setVaultModalMode('session_unlock');
+  }, []);
+
+  const handleUnlockVaultWithCurrentPassword = useCallback(
+    async (password: string, rememberOnDevice: boolean) => {
+      if (!communityUser) return;
+      const result = await unlockOrInitializeVaultWithPassword({
+        user: communityUser,
+        loginPassword: password,
+        rememberOnDevice,
+      });
+
+      if (result.status === 'unlocked') {
+        setActiveVaultKey(result.key);
+        setVaultKeySource(rememberOnDevice ? 'indexeddb' : 'memory');
+        if (result.createdNewKeyring && result.oneTimeRecoveryKey) {
+          setOneTimeRecoveryKey(result.oneTimeRecoveryKey);
+        }
+        setVaultModalMode(null);
+        const cb = postUnlockCallbackRef.current;
+        postUnlockCallbackRef.current = null;
+        if (cb) cb(result.key);
+      } else {
+        pendingResetNewPasswordRef.current = password;
+        setVaultModalMode('password_reset_recovery');
+      }
+    },
+    [communityUser],
+  );
+
+  const handleRecoverVaultAfterReset = useCallback(
+    async (params: {
+      recoveryMode: 'recovery_key' | 'previous_password';
+      recoverySecret: string;
+      newLoginPassword?: string;
+      rememberOnDevice: boolean;
+    }) => {
+      if (!communityUser) return;
+      const newPassword = params.newLoginPassword || pendingResetNewPasswordRef.current;
+      if (!newPassword) {
+        throw new Error('Please enter your new current account password.');
+      }
+
+      const res = await recoverAndRewrapVaultKey({
+        user: communityUser,
+        recoveryMode: params.recoveryMode,
+        recoverySecret: params.recoverySecret,
+        newLoginPassword: newPassword,
+        rememberOnDevice: params.rememberOnDevice,
+      });
+
+      pendingResetNewPasswordRef.current = null;
+      setActiveVaultKey(res.key);
+      setVaultKeySource(params.rememberOnDevice ? 'indexeddb' : 'memory');
+      setVaultModalMode(null);
+
+      const cb = postUnlockCallbackRef.current;
+      postUnlockCallbackRef.current = null;
+      if (cb) cb(res.key);
+    },
+    [communityUser],
+  );
+
+  const handleResetFreshVaultKey = useCallback(
+    async (newLoginPassword: string | undefined, rememberOnDevice: boolean) => {
+      if (!communityUser) return;
+      const passwordToUse = newLoginPassword || pendingResetNewPasswordRef.current;
+      if (!passwordToUse) {
+        throw new Error('Please enter your current account password.');
+      }
+
+      const res = await resetVaultWithFreshMasterKey({
+        user: communityUser,
+        newLoginPassword: passwordToUse,
+        rememberOnDevice,
+      });
+
+      pendingResetNewPasswordRef.current = null;
+      setActiveVaultKey(res.key);
+      setVaultKeySource(rememberOnDevice ? 'indexeddb' : 'memory');
+      setVaultModalMode(null);
+      setOneTimeRecoveryKey(res.oneTimeRecoveryKey);
+
+      const cb = postUnlockCallbackRef.current;
+      postUnlockCallbackRef.current = null;
+      if (cb) cb(res.key);
+    },
+    [communityUser],
+  );
+
+  const handleChangePassword = useCallback(
+    async (params: {
+      currentPassword: string;
+      newPassword: string;
+      rememberOnDevice: boolean;
+    }) => {
+      if (!communityUser) return;
+      // 1. Re-authenticate with current password & update Firebase Auth password
+      await changeFirebaseAccountPassword({
+        user: communityUser,
+        currentPassword: params.currentPassword,
+        newPassword: params.newPassword,
+      });
+      // 2. Seamlessly re-wrap the existing Master Vault Key with the new password
+      const rewrapped = await rewrapVaultKeyForPasswordChange({
+        user: communityUser,
+        currentPassword: params.currentPassword,
+        newPassword: params.newPassword,
+        rememberOnDevice: params.rememberOnDevice,
+      });
+      setActiveVaultKey(rewrapped.key);
+      setVaultKeySource(params.rememberOnDevice ? 'indexeddb' : 'memory');
+    },
+    [communityUser],
+  );
+
+  const handleForgetDeviceKey = useCallback(async () => {
+    if (!communityUser) return;
+    await forgetDeviceVaultKeyOnly(communityUser.uid);
+    if (activeVaultKey) {
+      setVaultKeySource('memory');
+    }
+  }, [communityUser, activeVaultKey]);
 
   const handleSignOutApp = useCallback(async () => {
     setOpenWindows([]);
     setAudioQueueState((prev) => clearAudioQueue(prev));
     setSuggestionTarget(null);
     setAdminSuggestionsOpen(false);
+    setSecurityModalOpen(false);
+    setVaultModalMode(null);
+    setOneTimeRecoveryKey(null);
+    setActiveVaultKey(null);
+    setVaultKeySource(null);
+    pendingSignupPasswordRef.current = null;
+    pendingResetNewPasswordRef.current = null;
+    postUnlockCallbackRef.current = null;
     try {
       window.sessionStorage.removeItem(PRELANDING_DISMISSED_KEY);
     } catch {
@@ -246,25 +511,40 @@ export default function App() {
     return () => unsubscribe();
   }, [syncFromDrive]);
 
-  // Track mandatory Firebase Auth user state
+  // Track mandatory Firebase Auth user state & auto-restore remembered non-extractable vault key
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setCommunityUser(user);
       setAuthReady(true);
+
+      if (!user) {
+        setActiveVaultKey(null);
+        setVaultKeySource(null);
+        return;
+      }
+
+      if (user.emailVerified) {
+        void tryRestoreSessionVaultKey(user).then((restored) => {
+          if (restored.status === 'unlocked' && restored.key) {
+            setActiveVaultKey(restored.key);
+            setVaultKeySource(restored.source || 'indexeddb');
+          }
+        });
+      }
     });
     return () => unsubscribe();
   }, []);
 
-  // Sync public Drive folders & bundled sample quiz once signed in
+  // Sync public Drive folders & bundled sample quiz once signed in & verified
   useEffect(() => {
-    if (!communityUser) return;
+    if (!communityUser || !communityUser.emailVerified) return;
     if (hasPublicDriveConfiguration()) {
       void syncFromDrive(null);
     }
   }, [communityUser, syncFromDrive]);
 
   useEffect(() => {
-    if (!communityUser) return;
+    if (!communityUser || !communityUser.emailVerified) return;
     let cancelled = false;
     loadBundledSampleQuiz().then((sample) => {
       if (cancelled || !sample) return;
@@ -294,7 +574,9 @@ export default function App() {
   // Global "/" shortcut to focus the header search bar
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (standaloneParams || !communityUser || showPreLanding) return;
+      if (standaloneParams || !communityUser || !communityUser.emailVerified || showPreLanding) {
+        return;
+      }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const hasMaximizedWindow = openWindows.some((w) => w.isMaximized && !w.isMinimized);
@@ -330,7 +612,7 @@ export default function App() {
       setDriveError(
         err instanceof Error
           ? err.message
-          : 'Google sign-in was cancelled or blocked by the browser popup settings.',
+          : 'Google Drive sign-in was cancelled or blocked by browser popup settings.',
       );
     } finally {
       setIsSyncingDrive(false);
@@ -569,14 +851,32 @@ export default function App() {
     );
   }
 
-  // Mandatory Sign-In Gate: unauthenticated visitors can ONLY view the landing page
+  // Mandatory Password Sign-In Gate: unauthenticated visitors must sign in with Email & Password
   if (!communityUser) {
     return (
       <PreLandingView
         isSignedIn={false}
         isAuthLoading={isSigningInApp}
         authError={landingAuthError}
-        onSignInOrEnter={(target) => void handleLandingSignInOrEnter(target)}
+        defaultRememberMe={getRememberMePreference()}
+        onEnterHub={handleDismissPreLanding}
+        onSignIn={handleEmailSignIn}
+        onSignUp={handleEmailSignUp}
+        onForgotPassword={handleForgotPassword}
+        onClearAuthError={() => setLandingAuthError(null)}
+      />
+    );
+  }
+
+  // Mandatory Email Verification Gate (required by Firestore security rules and AI evaluator)
+  if (!communityUser.emailVerified) {
+    return (
+      <EmailVerificationGate
+        email={communityUser.email || 'your email'}
+        displayName={communityUser.displayName}
+        onCheckVerified={handleCheckEmailVerified}
+        onResendEmail={() => resendVerificationEmail(communityUser)}
+        onSignOut={handleSignOutApp}
       />
     );
   }
@@ -665,10 +965,16 @@ export default function App() {
     return (
       <PreLandingView
         isSignedIn={true}
-        userDisplayName={communityUser.displayName || communityUser.email}
+        userDisplayName={communityUser.displayName}
+        userEmail={communityUser.email}
         isAuthLoading={isSigningInApp}
         authError={landingAuthError}
-        onSignInOrEnter={(target) => void handleLandingSignInOrEnter(target)}
+        defaultRememberMe={getRememberMePreference()}
+        onEnterHub={handleDismissPreLanding}
+        onSignIn={handleEmailSignIn}
+        onSignUp={handleEmailSignUp}
+        onForgotPassword={handleForgotPassword}
+        onClearAuthError={() => setLandingAuthError(null)}
       />
     );
   }
@@ -683,6 +989,8 @@ export default function App() {
         onSearchQueryChange={setSearchQuery}
         searchInputRef={searchInputRef}
         userDisplayName={communityUser.displayName || communityUser.email}
+        vaultUnlocked={Boolean(activeVaultKey)}
+        onOpenSecurity={() => setSecurityModalOpen(true)}
         onSignOut={() => void handleSignOutApp()}
       />
 
@@ -721,7 +1029,7 @@ export default function App() {
               communityUser={communityUser}
               authReady={authReady}
               onSignInCommunity={async () => {
-                await signInCommunityWithGoogle();
+                setShowPreLanding(true);
               }}
               onSignOutCommunity={handleSignOutApp}
             />
@@ -734,7 +1042,7 @@ export default function App() {
               communityUser={communityUser}
               authReady={authReady}
               onSignInCommunity={async () => {
-                await signInCommunityWithGoogle();
+                setShowPreLanding(true);
               }}
               onSignOutCommunity={handleSignOutApp}
             />
@@ -746,6 +1054,8 @@ export default function App() {
               defaultSubjectId={selectedSubjectId}
               communityUser={communityUser}
               authReady={authReady}
+              activeVaultKey={activeVaultKey}
+              onRequestUnlockVault={handleRequestUnlockVault}
             />
           )}
 
@@ -800,6 +1110,13 @@ export default function App() {
               className="hover:text-slate-900 transition-colors cursor-pointer"
             >
               Feedback
+            </button>
+            <button
+              type="button"
+              onClick={() => setSecurityModalOpen(true)}
+              className="hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              Account Security
             </button>
             <button
               type="button"
@@ -884,6 +1201,48 @@ export default function App() {
       {adminSuggestionsOpen && isAdmin && (
         <AdminSuggestionsDrawer onClose={() => setAdminSuggestionsOpen(false)} />
       )}
+
+      {/* One-Time Recovery Key Backup Modal (shown once after first Master Vault Key creation) */}
+      {oneTimeRecoveryKey && (
+        <RecoveryKeyBackupModal
+          recoveryKey={oneTimeRecoveryKey}
+          userEmail={communityUser.email || ''}
+          onConfirmSaved={() => setOneTimeRecoveryKey(null)}
+        />
+      )}
+
+      {/* Vault Session Unlock or Post-Reset Recovery Modal */}
+      {vaultModalMode && !oneTimeRecoveryKey && (
+        <VaultUnlockOrRecoveryModal
+          mode={vaultModalMode}
+          userEmail={communityUser.email || ''}
+          hasPendingNewPassword={Boolean(pendingResetNewPasswordRef.current)}
+          onUnlockWithCurrentPassword={handleUnlockVaultWithCurrentPassword}
+          onRecoverVault={handleRecoverVaultAfterReset}
+          onResetFreshVaultKey={handleResetFreshVaultKey}
+          onClose={
+            vaultModalMode === 'session_unlock'
+              ? () => {
+                  postUnlockCallbackRef.current = null;
+                  setVaultModalMode(null);
+                }
+              : undefined
+          }
+        />
+      )}
+
+      {/* Account & Encryption Security Modal (Change Password + Remember-Me Device Control) */}
+      <AccountSecurityModal
+        isOpen={securityModalOpen}
+        onClose={() => setSecurityModalOpen(false)}
+        userEmail={communityUser.email || ''}
+        userDisplayName={communityUser.displayName}
+        vaultUnlocked={Boolean(activeVaultKey)}
+        vaultKeySource={vaultKeySource}
+        onOpenVaultUnlock={() => setVaultModalMode('session_unlock')}
+        onForgetDeviceKey={handleForgetDeviceKey}
+        onChangePassword={handleChangePassword}
+      />
     </div>
   );
 }

@@ -6,11 +6,16 @@ import {
   deriveVaultAesKey,
   encryptBytesForVault,
   encryptJsonForVault,
+  generateMasterKeyBytes,
   generateRandomHex,
+  generateRecoveryKey,
   hashOwnerEmail,
+  importMasterVaultKey,
   reassembleCipherChunks,
   splitCipherBase64IntoChunks,
+  unwrapMasterKeyBytesWithSecret,
   validateVaultPassphrase,
+  wrapMasterKeyBytesWithSecret,
 } from './vaultCrypto.ts';
 
 test('validateVaultPassphrase enforces safe length boundaries', () => {
@@ -154,4 +159,119 @@ test('binary PDF/image encryption + chunk splitting & reassembly preserves exact
   const emailHash = await hashOwnerEmail('  ASPIRANT@Example.com ');
   assert.equal(emailHash.length, 64);
   assert.match(emailHash, /^[a-f0-9]{64}$/);
+});
+
+test('Master Vault Key wraps with password & recovery key, survives password change/reset, and rejects wrong secrets', async () => {
+  const email = 'ca.aspirant@example.com';
+  const uid = 'uid-master-01';
+  const originalPassword = 'Strong#LoginPass2026!';
+  const newPassword = 'Rotated#NewPass2027!';
+  const recoveryKey = generateRecoveryKey();
+
+  assert.match(recoveryKey, /^[A-Z2-9]{4}(-[A-Z2-9]{4}){5}$/);
+
+  const rawMaster = generateMasterKeyBytes();
+  assert.equal(rawMaster.byteLength, 32);
+
+  // Wrap with both password and one-time Recovery Key (use lower iterations in test for speed)
+  const passWrap = await wrapMasterKeyBytesWithSecret({
+    rawMasterKeyBytes: rawMaster,
+    secret: originalPassword,
+    email,
+    uid,
+    purpose: 'password',
+    iterations: 10_000,
+  });
+
+  const recWrap = await wrapMasterKeyBytesWithSecret({
+    rawMasterKeyBytes: rawMaster,
+    secret: recoveryKey,
+    email,
+    uid,
+    purpose: 'recovery',
+    iterations: 10_000,
+  });
+
+  // Encrypt an answer using the non-extractable Master Vault Key
+  const nonExtractableKey = await importMasterVaultKey(rawMaster, false);
+  assert.equal(nonExtractableKey.extractable, false);
+
+  const encryptedAnswer = await encryptJsonForVault({
+    data: { answer: 'Ind AS 103 Goodwill = 14.5 Cr' },
+    key: nonExtractableKey,
+    email,
+    uid,
+    submissionId: 'vault_wrapped_01',
+  });
+
+  // Unwrap with original password -> must match raw master bytes
+  const unwrappedByPass = await unwrapMasterKeyBytesWithSecret({
+    wrappedKeyBase64: passWrap.wrappedKeyBase64,
+    ivHex: passWrap.ivHex,
+    saltHex: passWrap.saltHex,
+    secret: originalPassword,
+    email,
+    uid,
+    purpose: 'password',
+    iterations: 10_000,
+  });
+  assert.deepEqual(unwrappedByPass, rawMaster);
+
+  // Wrong password MUST fail
+  await assert.rejects(() =>
+    unwrapMasterKeyBytesWithSecret({
+      wrappedKeyBase64: passWrap.wrappedKeyBase64,
+      ivHex: passWrap.ivHex,
+      saltHex: passWrap.saltHex,
+      secret: 'Wrong#Password2026!',
+      email,
+      uid,
+      purpose: 'password',
+      iterations: 10_000,
+    }),
+  );
+
+  // Simulate Forgot Password reset -> unwrap with Recovery Key (even with lowercase/spaces) and re-wrap with new password
+  const recoveredRaw = await unwrapMasterKeyBytesWithSecret({
+    wrappedKeyBase64: recWrap.wrappedKeyBase64,
+    ivHex: recWrap.ivHex,
+    saltHex: recWrap.saltHex,
+    secret: `  ${recoveryKey.toLowerCase()} `,
+    email,
+    uid,
+    purpose: 'recovery',
+    iterations: 10_000,
+  });
+  assert.deepEqual(recoveredRaw, rawMaster);
+
+  const rewrapped = await wrapMasterKeyBytesWithSecret({
+    rawMasterKeyBytes: recoveredRaw,
+    secret: newPassword,
+    email,
+    uid,
+    purpose: 'password',
+    iterations: 10_000,
+  });
+
+  const unwrappedAfterReset = await unwrapMasterKeyBytesWithSecret({
+    wrappedKeyBase64: rewrapped.wrappedKeyBase64,
+    ivHex: rewrapped.ivHex,
+    saltHex: rewrapped.saltHex,
+    secret: newPassword,
+    email,
+    uid,
+    purpose: 'password',
+    iterations: 10_000,
+  });
+
+  const restoredKey = await importMasterVaultKey(unwrappedAfterReset, false);
+  const decrypted = await decryptJsonFromVault<{ answer: string }>({
+    cipherBase64: encryptedAnswer.cipherBase64,
+    ivHex: encryptedAnswer.ivHex,
+    key: restoredKey,
+    email,
+    uid,
+    submissionId: 'vault_wrapped_01',
+  });
+  assert.equal(decrypted.answer, 'Ind AS 103 Goodwill = 14.5 Cr');
 });

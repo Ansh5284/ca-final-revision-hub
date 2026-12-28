@@ -601,7 +601,7 @@
         },
         "encryptionAlgo": {
           "type": "string",
-          "enum": ["AES-256-GCM-PBKDF2"],
+          "enum": ["AES-256-GCM-PBKDF2", "AES-256-GCM-WRAPPED"],
           "description": "Client-side zero-knowledge encryption algorithm identifier."
         },
         "saltHex": {
@@ -720,6 +720,94 @@
         "createdAt"
       ]
     },
+    "VaultKeyring": {
+      "title": "VaultKeyring",
+      "description": "Strictly owner-only zero-knowledge wrapped 256-bit Master Vault Key for automatic password-based encryption and Recovery Key backup. Never contains plaintext passwords or raw keys; zero admin access.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning user (must match document ID)."
+        },
+        "ownerEmailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of the owner's lowercase verified email."
+        },
+        "wrappedKeyBase64": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 256,
+          "description": "Base64 AES-256-GCM ciphertext of the 32-byte Master Vault Key wrapped with PBKDF2(loginPassword)."
+        },
+        "keyIvHex": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 24,
+          "pattern": "^[a-f0-9]{24}$",
+          "description": "12-byte AES-GCM IV hex used for password key wrapping."
+        },
+        "keySaltHex": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]{32}$",
+          "description": "16-byte random salt hex used for password PBKDF2 wrapping."
+        },
+        "recoveryWrappedKeyBase64": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 256,
+          "description": "Base64 AES-256-GCM ciphertext of the 32-byte Master Vault Key wrapped with the user's one-time Recovery Key."
+        },
+        "recoveryIvHex": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 24,
+          "pattern": "^[a-f0-9]{24}$",
+          "description": "12-byte AES-GCM IV hex used for Recovery Key wrapping."
+        },
+        "recoverySaltHex": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]{32}$",
+          "description": "16-byte random salt hex used for Recovery Key PBKDF2 wrapping."
+        },
+        "keyVersion": {
+          "type": "number",
+          "description": "Monotonic positive integer version incremented only if the user explicitly resets their Master Vault Key."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the keyring was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest key re-wrap or rotation."
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmailHash",
+        "wrappedKeyBase64",
+        "keyIvHex",
+        "keySaltHex",
+        "recoveryWrappedKeyBase64",
+        "recoveryIvHex",
+        "recoverySaltHex",
+        "keyVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AdminRecord": {
       "title": "AdminRecord",
       "description": "Optional admin membership lookup document keyed by Firebase UID.",
@@ -766,6 +854,10 @@
     "/descriptiveSubmissions/{submissionId}/encryptedChunks/{chunkId}": {
       "schema": { "$ref": "#/entities/DescriptiveVaultChunk" },
       "description": "Immutable AES-256-GCM encrypted binary chunks for uploaded PDF/image answer sheets strictly private to the owning student."
+    },
+    "/vaultKeyrings/{userId}": {
+      "schema": { "$ref": "#/entities/VaultKeyring" },
+      "description": "Strictly owner-only zero-knowledge wrapped Master Vault Key keyring (zero admin access, no list queries)."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

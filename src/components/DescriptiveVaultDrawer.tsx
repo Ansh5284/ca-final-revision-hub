@@ -39,9 +39,8 @@ interface DescriptiveVaultDrawerProps {
   evaluatedAt: string | null;
   vaultEntries: EncryptedVaultEntryMeta[];
   isLoadingVault: boolean;
-  vaultPassphrase: string;
-  onUnlockPassphrase: (passphrase: string) => void;
-  onLockVault: () => void;
+  activeVaultKey: CryptoKey | null;
+  onRequestUnlockVault: () => void;
   onRefreshVault: () => Promise<void>;
   onLoadDecryptedIntoStudio: (payload: DecryptedVaultPayload) => void;
 }
@@ -56,20 +55,23 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
   evaluatedAt,
   vaultEntries,
   isLoadingVault,
-  vaultPassphrase,
-  onUnlockPassphrase,
-  onLockVault,
+  activeVaultKey,
+  onRequestUnlockVault,
   onRefreshVault,
   onLoadDecryptedIntoStudio,
 }) => {
   const [tab, setTab] = useState<'report' | 'vault'>(initialTab);
-  const [passInput, setPassInput] = useState('');
-  const [passError, setPassError] = useState<string | null>(null);
   const [decryptedMap, setDecryptedMap] = useState<Record<string, DecryptedVaultPayload>>({});
+  const [failedAutoIds, setFailedAutoIds] = useState<Record<string, boolean>>({});
   const [decryptingId, setDecryptingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [showSuggestedSolution, setShowSuggestedSolution] = useState(false);
+
+  // Optional legacy passkey support ONLY for older pre-migration AES-256-GCM-PBKDF2 entries
+  const [legacyPassEntryId, setLegacyPassEntryId] = useState<string | null>(null);
+  const [legacyPassInput, setLegacyPassInput] = useState('');
+  const [legacyPassByEntryId, setLegacyPassByEntryId] = useState<Record<string, string>>({});
 
   // Decrypted attachment viewer modal state
   const [viewingFiles, setViewingFiles] = useState<{
@@ -80,6 +82,44 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
   useEffect(() => {
     if (isOpen) setTab(initialTab);
   }, [isOpen, initialTab]);
+
+  // Automatically decrypt account-key vault entries when drawer opens on Vault tab (zero prompts!)
+  useEffect(() => {
+    if (!isOpen || tab !== 'vault' || !communityUser || !activeVaultKey) return;
+    let cancelled = false;
+
+    const autoEntries = vaultEntries.filter(
+      (entry) =>
+        entry.encryptionAlgo === 'AES-256-GCM-WRAPPED' &&
+        !decryptedMap[entry.id] &&
+        !failedAutoIds[entry.id],
+    );
+    if (autoEntries.length === 0) return;
+
+    void (async () => {
+      for (const entry of autoEntries) {
+        if (cancelled) break;
+        try {
+          const payload = await decryptVaultEntryPayload({
+            entry,
+            user: communityUser,
+            vaultKey: activeVaultKey,
+          });
+          if (!cancelled) {
+            setDecryptedMap((prev) => ({ ...prev, [entry.id]: payload }));
+          }
+        } catch {
+          if (!cancelled) {
+            setFailedAutoIds((prev) => ({ ...prev, [entry.id]: true }));
+          }
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, tab, communityUser, activeVaultKey, vaultEntries, decryptedMap, failedAutoIds]);
 
   // Clean up decrypted object URLs when closing viewer
   useEffect(() => {
@@ -92,36 +132,39 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const isUnlocked = vaultPassphrase.trim().length >= 8;
+  const isUnlocked = Boolean(activeVaultKey);
 
-  const handleUnlockSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const err = validateVaultPassphrase(passInput);
-    if (err) {
-      setPassError(err);
+  const handleDecryptEntry = async (
+    entry: EncryptedVaultEntryMeta,
+    overrideLegacyPassphrase?: string,
+  ) => {
+    if (!communityUser) return;
+    if (entry.encryptionAlgo === 'AES-256-GCM-WRAPPED' && !activeVaultKey) {
+      onRequestUnlockVault();
       return;
     }
-    setPassError(null);
-    onUnlockPassphrase(passInput);
-    setPassInput('');
-  };
 
-  const handleDecryptEntry = async (entry: EncryptedVaultEntryMeta) => {
-    if (!communityUser || !isUnlocked) return;
     setDecryptingId(entry.id);
     setVaultError(null);
     try {
+      const legacyPass = overrideLegacyPassphrase || legacyPassByEntryId[entry.id];
       const payload = await decryptVaultEntryPayload({
         entry,
         user: communityUser,
-        passphrase: vaultPassphrase,
+        vaultKey: activeVaultKey,
+        legacyPassphrase: legacyPass,
       });
       setDecryptedMap((prev) => ({ ...prev, [entry.id]: payload }));
+      if (legacyPass) {
+        setLegacyPassByEntryId((prev) => ({ ...prev, [entry.id]: legacyPass }));
+      }
+      setLegacyPassEntryId(null);
+      setLegacyPassInput('');
     } catch (err) {
       setVaultError(
         err instanceof Error
           ? err.message
-          : 'Could not decrypt this entry. Check that your passkey matches the one used to save it.',
+          : 'Could not decrypt this entry with your active vault key.',
       );
     } finally {
       setDecryptingId(null);
@@ -129,16 +172,23 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
   };
 
   const handleViewAttachments = async (entry: EncryptedVaultEntryMeta) => {
-    if (!communityUser || !isUnlocked) return;
+    if (!communityUser) return;
+    if (entry.encryptionAlgo === 'AES-256-GCM-WRAPPED' && !activeVaultKey) {
+      onRequestUnlockVault();
+      return;
+    }
+
     setDecryptingId(entry.id);
     setVaultError(null);
     try {
+      const legacyPass = legacyPassByEntryId[entry.id];
       let payload = decryptedMap[entry.id];
       if (!payload) {
         payload = await decryptVaultEntryPayload({
           entry,
           user: communityUser,
-          passphrase: vaultPassphrase,
+          vaultKey: activeVaultKey,
+          legacyPassphrase: legacyPass,
         });
         setDecryptedMap((prev) => ({ ...prev, [entry.id]: payload }));
       }
@@ -146,7 +196,8 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
         entry,
         payload,
         user: communityUser,
-        passphrase: vaultPassphrase,
+        vaultKey: activeVaultKey,
+        legacyPassphrase: legacyPass,
       });
       const items = decryptedFiles.map((f) => ({
         fileName: f.fileName,
@@ -409,56 +460,45 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
               )}
             </>
           ) : (
-            /* Encrypted Passkey Vault Tab */
+            /* Zero-Knowledge Auto-Unlocked Encrypted Vault Tab */
             <div className="space-y-4">
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-emerald-700" />
                     Zero-Knowledge AES-256-GCM Vault
                   </span>
-                  {isUnlocked && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onLockVault();
-                        setDecryptedMap({});
-                      }}
-                      className="text-xs text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Lock className="w-3 h-3" /> Lock
-                    </button>
-                  )}
+                  <span
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
+                      isUnlocked
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {isUnlocked ? 'Auto-Unlocked' : 'Locked'}
+                  </span>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Your answers, PDFs, and handwritten photos are encrypted in your browser using
-                  your passkey + verified Google email before reaching Firebase. Neither other users
-                  nor admins can read or view them.
+                  All your answers, PDFs, and handwritten photos are encrypted in your browser using
+                  your login password&apos;s personal vault key before reaching Firebase. Neither
+                  other users nor admins can read or view them.
                 </p>
 
                 {!isUnlocked ? (
-                  <form onSubmit={handleUnlockSubmit} className="flex items-center gap-2 pt-1">
-                    <input
-                      type="password"
-                      value={passInput}
-                      onChange={(e) => setPassInput(e.target.value)}
-                      placeholder="Enter your Vault Passkey (8+ chars)"
-                      className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"
-                    />
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Unlock className="w-3.5 h-3.5" />
-                      Unlock
-                    </button>
-                  </form>
+                  <button
+                    type="button"
+                    onClick={onRequestUnlockVault}
+                    className="px-3.5 py-1.5 text-xs font-semibold bg-[#2563EB] text-white rounded-lg hover:bg-[#1D4ED8] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    Confirm Password to Unlock Vault
+                  </button>
                 ) : (
                   <p className="text-xs text-emerald-700 font-medium inline-flex items-center gap-1.5">
-                    <KeyRound className="w-3.5 h-3.5" /> Vault passkey active for this session
+                    <KeyRound className="w-3.5 h-3.5" /> Unlocked automatically from your sign-in
+                    session — no password re-entry needed
                   </p>
                 )}
-                {passError && <p className="text-xs text-rose-600">{passError}</p>}
               </div>
 
               {vaultError && (
@@ -473,14 +513,17 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                 </div>
               ) : vaultEntries.length === 0 ? (
                 <p className="text-xs text-slate-500 text-center py-8">
-                  No saved vault records yet. Use Encrypt &amp; Save from the Exam Studio to back up
-                  answers, PDFs, and AI reports privately.
+                  No saved vault records yet. Click Encrypt &amp; Save from the Exam Studio to back
+                  up answers, PDFs, and AI reports privately in one click.
                 </p>
               ) : (
                 <div className="space-y-2.5">
                   {vaultEntries.map((entry) => {
                     const dec = decryptedMap[entry.id];
                     const isBusy = decryptingId === entry.id || deletingId === entry.id;
+                    const isLegacy = entry.encryptionAlgo === 'AES-256-GCM-PBKDF2';
+                    const isFailedAuto = Boolean(failedAutoIds[entry.id]);
+
                     return (
                       <div
                         key={entry.id}
@@ -489,12 +532,15 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-slate-900 truncate">
-                              {dec ? dec.questionTitle : `Encrypted ${entry.subjectId.toUpperCase()} Answer`}
+                              {dec
+                                ? dec.questionTitle
+                                : `Encrypted ${entry.subjectId.toUpperCase()} Answer`}
                             </p>
                             <p className="text-[11px] text-slate-500">
                               {entry.mode.toUpperCase()} ·{' '}
                               {new Date(entry.createdAtMs).toLocaleDateString()}
                               {entry.chunkCount > 0 ? ` · ${entry.chunkCount} encrypted chunks` : ''}
+                              {isLegacy ? ' · Legacy passkey entry' : ''}
                               {dec?.evaluation
                                 ? ` · Score ${dec.evaluation.awardedMarks}/${dec.evaluation.totalMarks}`
                                 : ''}
@@ -511,21 +557,84 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                           </button>
                         </div>
 
+                        {isFailedAuto && !dec && (
+                          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                            Encrypted with a previous vault key before a fresh key reset.
+                          </p>
+                        )}
+
                         <div className="flex flex-wrap items-center gap-2">
                           {!dec ? (
-                            <button
-                              type="button"
-                              disabled={!isUnlocked || isBusy}
-                              onClick={() => handleDecryptEntry(entry)}
-                              className="px-2.5 py-1 text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              {isBusy ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
+                            isLegacy ? (
+                              legacyPassEntryId === entry.id ? (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const err = validateVaultPassphrase(legacyPassInput);
+                                    if (err) {
+                                      setVaultError(err);
+                                      return;
+                                    }
+                                    void handleDecryptEntry(entry, legacyPassInput);
+                                  }}
+                                  className="flex items-center gap-2 w-full"
+                                >
+                                  <input
+                                    type="password"
+                                    autoFocus
+                                    value={legacyPassInput}
+                                    onChange={(e) => setLegacyPassInput(e.target.value)}
+                                    placeholder="Enter old manual passkey"
+                                    className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-sky-500"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={isBusy}
+                                    className="px-2.5 py-1 text-xs font-medium bg-slate-900 text-white rounded-md cursor-pointer"
+                                  >
+                                    Open
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setLegacyPassEntryId(null);
+                                      setLegacyPassInput('');
+                                    }}
+                                    className="px-2 py-1 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </form>
                               ) : (
-                                <Unlock className="w-3 h-3" />
-                              )}
-                              Decrypt
-                            </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    setVaultError(null);
+                                    setLegacyPassEntryId(entry.id);
+                                    setLegacyPassInput('');
+                                  }}
+                                  className="px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <KeyRound className="w-3 h-3" />
+                                  Unlock Legacy Entry
+                                </button>
+                              )
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleDecryptEntry(entry)}
+                                className="px-2.5 py-1 text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Unlock className="w-3 h-3" />
+                                )}
+                                {isUnlocked ? 'Decrypt' : 'Unlock & Decrypt'}
+                              </button>
+                            )
                           ) : (
                             <>
                               <button
@@ -546,7 +655,11 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                                   onClick={() => handleViewAttachments(entry)}
                                   className="px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-md inline-flex items-center gap-1 cursor-pointer"
                                 >
-                                  <Eye className="w-3 h-3" />
+                                  {isBusy ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Eye className="w-3 h-3" />
+                                  )}
                                   View Saved File ({dec.attachmentsMeta.length})
                                 </button>
                               )}

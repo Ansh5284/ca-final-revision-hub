@@ -238,7 +238,7 @@ export function DoubtCommunityView({
       setActionError(
         err instanceof Error
           ? err.message
-          : 'Google sign-in was cancelled or blocked by browser popup settings.',
+          : 'Sign-in could not be completed. Please try again.',
       );
     } finally {
       setAuthBusy(false);
@@ -428,8 +428,8 @@ export function DoubtCommunityView({
           </div>
           <p className="text-sm text-slate-600 max-w-2xl">
             Ask chapter or standard-specific doubts across FR, AFM, Audit, DT, and IDT, and help
-            fellow students with clear peer-reviewed answers. Anyone can browse; sign in with Google
-            to post or reply.
+            fellow students with clear peer-reviewed answers. Sign in with your account to post or
+            reply.
           </p>
         </div>
 
@@ -475,7 +475,7 @@ export function DoubtCommunityView({
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors disabled:opacity-60 cursor-pointer"
             >
               <LogIn className="w-4 h-4" aria-hidden="true" />
-              {authBusy ? 'Signing in...' : 'Sign in with Google to Ask or Answer'}
+              {authBusy ? 'Signing in...' : 'Sign in to Ask or Answer'}
             </button>
           )}
         </div>
@@ -646,7 +646,7 @@ export function DoubtCommunityView({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors cursor-pointer"
               >
                 <LogIn className="w-4 h-4" aria-hidden="true" />
-                Sign in with Google to Ask
+                Sign in to Ask
               </button>
             )}
           </div>
@@ -953,7 +953,7 @@ export function DoubtCommunityView({
                           className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer"
                         >
                           <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                          Sign in with Google
+                          Sign in
                         </button>
                       </div>
                     ) : (

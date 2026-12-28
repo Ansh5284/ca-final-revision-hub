@@ -302,7 +302,7 @@ export function PopQuizView({
       setActionError(
         err instanceof Error
           ? err.message
-          : 'Google sign-in was cancelled or blocked by browser popup settings.',
+          : 'Sign-in could not be completed. Please try again.',
       );
     } finally {
       setAuthBusy(false);
@@ -782,13 +782,12 @@ export function PopQuizView({
               <Calendar className="w-6 h-6" aria-hidden="true" />
             </div>
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-              Sign in with Google to Attempt Quizzes &amp; Track Results
+              Sign in to Attempt Quizzes &amp; Track Results
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
               Your in-progress answers and completed scores are saved privately in your account so
               you can revisit any date on the calendar to review your mistakes and ICAI standard
-              explanations. Basic Google profile sign-in only — no Google Drive permissions are
-              requested.
+              explanations.
             </p>
             <div className="pt-2">
               <button
@@ -798,7 +797,7 @@ export function PopQuizView({
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors disabled:opacity-60 cursor-pointer"
               >
                 <LogIn className="w-4 h-4" aria-hidden="true" />
-                <span>{authBusy ? 'Signing in...' : 'Sign in with Google to Start'}</span>
+                <span>{authBusy ? 'Signing in...' : 'Sign in to Start'}</span>
               </button>
             </div>
           </div>

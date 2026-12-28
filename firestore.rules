@@ -45,6 +45,109 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // ZERO-KNOWLEDGE WRAPPED MASTER VAULT KEYRINGS (Strictly Owner-Only, NO Admin)
+    // =========================================================================
+    match /vaultKeyrings/{userId} {
+      function isValidVaultKeyring(data, expectedUid) {
+        return data.keys().hasAll([
+            'ownerId',
+            'ownerEmailHash',
+            'wrappedKeyBase64',
+            'keyIvHex',
+            'keySaltHex',
+            'recoveryWrappedKeyBase64',
+            'recoveryIvHex',
+            'recoverySaltHex',
+            'keyVersion',
+            'createdAt',
+            'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'ownerId',
+            'ownerEmailHash',
+            'wrappedKeyBase64',
+            'keyIvHex',
+            'keySaltHex',
+            'recoveryWrappedKeyBase64',
+            'recoveryIvHex',
+            'recoverySaltHex',
+            'keyVersion',
+            'createdAt',
+            'updatedAt'
+          ])
+          && isValidId(data.ownerId)
+          && data.ownerId == expectedUid
+          && data.ownerEmailHash is string && data.ownerEmailHash.size() == 64 && data.ownerEmailHash.matches('^[a-f0-9]{64}$')
+          && data.wrappedKeyBase64 is string && data.wrappedKeyBase64.size() >= 32 && data.wrappedKeyBase64.size() <= 256
+          && data.keyIvHex is string && data.keyIvHex.size() == 24 && data.keyIvHex.matches('^[a-f0-9]{24}$')
+          && data.keySaltHex is string && data.keySaltHex.size() == 32 && data.keySaltHex.matches('^[a-f0-9]{32}$')
+          && data.recoveryWrappedKeyBase64 is string && data.recoveryWrappedKeyBase64.size() >= 32 && data.recoveryWrappedKeyBase64.size() <= 256
+          && data.recoveryIvHex is string && data.recoveryIvHex.size() == 24 && data.recoveryIvHex.matches('^[a-f0-9]{24}$')
+          && data.recoverySaltHex is string && data.recoverySaltHex.size() == 32 && data.recoverySaltHex.matches('^[a-f0-9]{32}$')
+          && data.keyVersion is int && data.keyVersion >= 1 && data.keyVersion <= 100
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      // Strictly owner-only get (NO list, NO admin access)
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidVaultKeyring(incoming(), userId)
+        && incoming().keyVersion == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidVaultKeyring(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerEmailHash == existing().ownerEmailHash
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Re-wrap existing Master Vault Key with a new login password (password change or recovery)
+          (
+            incoming().keyVersion == existing().keyVersion
+            && incoming().recoveryWrappedKeyBase64 == existing().recoveryWrappedKeyBase64
+            && incoming().recoveryIvHex == existing().recoveryIvHex
+            && incoming().recoverySaltHex == existing().recoverySaltHex
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'wrappedKeyBase64',
+              'keyIvHex',
+              'keySaltHex',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Full Master Vault Key rotation (explicit fresh vault reset if both old password & Recovery Key were lost)
+          (
+            incoming().keyVersion == existing().keyVersion + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'wrappedKeyBase64',
+              'keyIvHex',
+              'keySaltHex',
+              'recoveryWrappedKeyBase64',
+              'recoveryIvHex',
+              'recoverySaltHex',
+              'keyVersion',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
     // PRIVATE PER-USER QUIZ ATTEMPTS & PROGRESS COLLECTION
     // =========================================================================
     match /quizAttempts/{attemptId} {
@@ -499,7 +602,7 @@ service cloud.firestore {
           && data.subjectId in ['fr', 'afm', 'audit', 'dt', 'idt']
           && isValidId(data.questionId)
           && data.mode in ['typed', 'pdf', 'images']
-          && data.encryptionAlgo == 'AES-256-GCM-PBKDF2'
+          && data.encryptionAlgo in ['AES-256-GCM-PBKDF2', 'AES-256-GCM-WRAPPED']
           && data.saltHex is string && data.saltHex.size() == 32 && data.saltHex.matches('^[a-f0-9]{32}$')
           && data.payloadIvHex is string && data.payloadIvHex.size() == 24 && data.payloadIvHex.matches('^[a-f0-9]{24}$')
           && data.encryptedPayload is string && data.encryptedPayload.size() >= 16 && data.encryptedPayload.size() <= 250000

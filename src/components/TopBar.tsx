@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react';
-import { GraduationCap, LogOut, Menu, Search, X } from 'lucide-react';
+import { GraduationCap, LogOut, Menu, Search, ShieldCheck, X } from 'lucide-react';
 
 export type AppSection = 'library' | 'doubts' | 'quiz' | 'descriptive' | 'feedback';
 
@@ -11,6 +11,8 @@ interface TopBarProps {
   onSearchQueryChange: (q: string) => void;
   searchInputRef: RefObject<HTMLInputElement | null>;
   userDisplayName?: string | null;
+  vaultUnlocked?: boolean;
+  onOpenSecurity?: () => void;
   onSignOut?: () => void;
 }
 
@@ -30,6 +32,8 @@ export function TopBar({
   onSearchQueryChange,
   searchInputRef,
   userDisplayName,
+  vaultUnlocked = false,
+  onOpenSecurity,
   onSignOut,
 }: TopBarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -134,6 +138,26 @@ export function TopBar({
             )}
           </div>
 
+          {onOpenSecurity && (
+            <button
+              type="button"
+              onClick={onOpenSecurity}
+              title={
+                vaultUnlocked
+                  ? 'Account & Vault Security (Vault unlocked)'
+                  : 'Account & Vault Security (Vault locked)'
+              }
+              aria-label="Account and vault security"
+              className="hidden md:inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:text-[#2563EB] hover:border-blue-200 hover:bg-blue-50/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ShieldCheck
+                className={`w-3.5 h-3.5 ${vaultUnlocked ? 'text-emerald-600' : 'text-amber-600'}`}
+                aria-hidden="true"
+              />
+              <span className="hidden lg:inline">Security</span>
+            </button>
+          )}
+
           {onSignOut && (
             <button
               type="button"
@@ -215,6 +239,22 @@ export function TopBar({
               </button>
             );
           })}
+          {onOpenSecurity && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenSecurity();
+              }}
+              className="mt-2 pt-2.5 border-t border-slate-100 text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+            >
+              <ShieldCheck
+                className={`w-4 h-4 ${vaultUnlocked ? 'text-emerald-600' : 'text-amber-600'}`}
+                aria-hidden="true"
+              />
+              <span>Account &amp; Vault Security</span>
+            </button>
+          )}
           {onSignOut && (
             <button
               type="button"
@@ -222,7 +262,7 @@ export function TopBar({
                 setMobileMenuOpen(false);
                 onSignOut();
               }}
-              className="mt-2 pt-2.5 border-t border-slate-100 text-left px-3 py-2 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+              className="text-left px-3 py-2 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
               <span>Sign out{userDisplayName ? ` (${userDisplayName})` : ''}</span>

@@ -37,7 +37,6 @@ import {
   reassembleCipherChunks,
   splitCipherBase64IntoChunks,
   VAULT_ENCRYPTION_ALGO,
-  validateVaultPassphrase,
 } from '../utils/vaultCrypto';
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -278,12 +277,12 @@ export async function analyzeDescriptiveAnswerWithGemini(params: {
 /**
  * Encrypts the student's descriptive submission (answers, tables, saved variables,
  * AI evaluation, AND every PDF/image binary) strictly in the browser with AES-256-GCM
- * bound to their verified email + UID + Vault Passphrase, then saves the ciphertext
- * to the owner-only Firestore free-tier vault.
+ * using the user's active password-unlocked Master Vault Key (zero repeated prompts),
+ * then saves the ciphertext to the owner-only Firestore free-tier vault.
  */
 export async function saveSubmissionToEncryptedVault(params: {
   user: User;
-  passphrase: string;
+  vaultKey: CryptoKey;
   question: DescriptiveQuestion;
   mode: DescriptiveAnswerMode;
   typedAnswer?: string;
@@ -296,11 +295,7 @@ export async function saveSubmissionToEncryptedVault(params: {
   payload: DecryptedVaultPayload;
 }> {
   if (!params.user.email || !params.user.emailVerified) {
-    throw new Error('A verified Google account email is required to save to the encrypted vault.');
-  }
-  const passErr = validateVaultPassphrase(params.passphrase);
-  if (passErr) {
-    throw new Error(passErr);
+    throw new Error('A verified account email is required to save to the encrypted vault.');
   }
 
   const attachments = params.mode === 'typed' ? [] : params.attachments || [];
@@ -313,12 +308,7 @@ export async function saveSubmissionToEncryptedVault(params: {
   const submissionId = `vault_${Date.now()}_${generateRandomHex(4)}`;
   const saltHex = generateRandomHex(16); // 32 lowercase hex chars
   const ownerEmailHash = await hashOwnerEmail(params.user.email);
-  const key = await deriveVaultAesKey({
-    passphrase: params.passphrase,
-    email: params.user.email,
-    uid: params.user.uid,
-    saltHex,
-  });
+  const key = params.vaultKey;
 
   // Encrypt each attachment binary first and verify chunk budget (<= 12 chunks total)
   const attachmentsMeta: DescriptiveAttachmentMeta[] = [];
@@ -488,6 +478,10 @@ export async function listEncryptedVaultEntries(user: User): Promise<EncryptedVa
     const snap = await getDocs(q);
     const entries: EncryptedVaultEntryMeta[] = snap.docs.map((d) => {
       const data = d.data();
+      const algo =
+        data.encryptionAlgo === 'AES-256-GCM-WRAPPED'
+          ? 'AES-256-GCM-WRAPPED'
+          : 'AES-256-GCM-PBKDF2';
       return {
         id: d.id,
         ownerId: String(data.ownerId || ''),
@@ -495,7 +489,7 @@ export async function listEncryptedVaultEntries(user: User): Promise<EncryptedVa
         subjectId: data.subjectId || 'fr',
         questionId: String(data.questionId || ''),
         mode: data.mode || 'typed',
-        encryptionAlgo: 'AES-256-GCM-PBKDF2',
+        encryptionAlgo: algo,
         saltHex: String(data.saltHex || ''),
         payloadIvHex: String(data.payloadIvHex || ''),
         encryptedPayload: String(data.encryptedPayload || ''),
@@ -511,20 +505,43 @@ export async function listEncryptedVaultEntries(user: User): Promise<EncryptedVa
   }
 }
 
-export async function decryptVaultEntryPayload(params: {
+async function resolveKeyForVaultEntry(params: {
   entry: EncryptedVaultEntryMeta;
   user: User;
-  passphrase: string;
-}): Promise<DecryptedVaultPayload> {
+  vaultKey?: CryptoKey | null;
+  legacyPassphrase?: string;
+}): Promise<CryptoKey> {
   if (!params.user.email) {
     throw new Error('Verified email is required to decrypt your vault.');
   }
-  const key = await deriveVaultAesKey({
-    passphrase: params.passphrase,
+  if (params.entry.encryptionAlgo === 'AES-256-GCM-WRAPPED') {
+    if (!params.vaultKey) {
+      throw new Error('Your encrypted vault is currently locked. Confirm your account password to unlock it.');
+    }
+    return params.vaultKey;
+  }
+  // Legacy AES-256-GCM-PBKDF2 entry
+  if (!params.legacyPassphrase) {
+    throw new Error('This older entry was saved with a manual passkey. Enter that legacy passkey to open it.');
+  }
+  return deriveVaultAesKey({
+    passphrase: params.legacyPassphrase,
     email: params.user.email,
     uid: params.user.uid,
     saltHex: params.entry.saltHex,
   });
+}
+
+export async function decryptVaultEntryPayload(params: {
+  entry: EncryptedVaultEntryMeta;
+  user: User;
+  vaultKey?: CryptoKey | null;
+  legacyPassphrase?: string;
+}): Promise<DecryptedVaultPayload> {
+  if (!params.user.email) {
+    throw new Error('Verified email is required to decrypt your vault.');
+  }
+  const key = await resolveKeyForVaultEntry(params);
   return decryptJsonFromVault<DecryptedVaultPayload>({
     cipherBase64: params.entry.encryptedPayload,
     ivHex: params.entry.payloadIvHex,
@@ -539,7 +556,8 @@ export async function decryptVaultEntryAttachments(params: {
   entry: EncryptedVaultEntryMeta;
   payload: DecryptedVaultPayload;
   user: User;
-  passphrase: string;
+  vaultKey?: CryptoKey | null;
+  legacyPassphrase?: string;
 }): Promise<Array<{ fileName: string; mimeType: string; bytes: Uint8Array }>> {
   if (!params.user.email) {
     throw new Error('Verified email is required to decrypt your saved files.');
@@ -581,12 +599,7 @@ export async function decryptVaultEntryAttachments(params: {
     byAttachment.set(attIdx, list);
   }
 
-  const key = await deriveVaultAesKey({
-    passphrase: params.passphrase,
-    email: params.user.email,
-    uid: params.user.uid,
-    saltHex: params.entry.saltHex,
-  });
+  const key = await resolveKeyForVaultEntry(params);
 
   const results: Array<{ fileName: string; mimeType: string; bytes: Uint8Array }> = [];
   for (const meta of params.payload.attachmentsMeta) {
