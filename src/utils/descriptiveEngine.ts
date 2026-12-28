@@ -368,18 +368,65 @@ export function extractDescriptiveTopics(tests: DescriptiveTestPaper[]): Descrip
     .sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic, undefined, { numeric: true }));
 }
 
+function normalizeTopicLabel(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Matches a topic/standard label against candidate text using alphanumeric token
+ * boundaries so "Ind AS 2" matches "Ind AS 2" or "Ind AS 2 - Inventories",
+ * NEVER "Ind AS 21", "Ind AS 23", "Ind AS 24", "Ind AS 27", "Ind AS 28", or "Ind AS 102".
+ */
+export function matchesTopicBoundary(candidateText: string, targetTopic: string): boolean {
+  const normalizedCandidate = normalizeTopicLabel(candidateText);
+  const normalizedTarget = normalizeTopicLabel(targetTopic);
+  if (!normalizedCandidate || !normalizedTarget) return false;
+  if (normalizedCandidate === normalizedTarget) return true;
+
+  const pattern = escapeRegExp(normalizedTarget).replace(/\s+/g, '\\s+');
+  const re = new RegExp(`(^|[^a-z0-9])${pattern}(?=$|[^a-z0-9])`, 'i');
+  return re.test(normalizedCandidate);
+}
+
+function getQuestionTopicTags(q: DescriptiveQuestion): string[] {
+  if (q.standardsTested && q.standardsTested.length > 0) {
+    return q.standardsTested;
+  }
+  return [q.standardRef, q.chapter].filter(Boolean);
+}
+
+/**
+ * Authoritative topic matcher shared by single-topic and multi-topic drill builders.
+ * Evaluates strictly against the sub-part's own standard/chapter tags (never leaking
+ * sibling standards from a shared multi-part parent title) with token-boundary safety.
+ */
+export function doesQuestionMatchTopic(q: DescriptiveQuestion, topic: string): boolean {
+  const tags = getQuestionTopicTags(q);
+  return tags.some((tag) => matchesTopicBoundary(tag, topic));
+}
+
+const STANDARD_CODE_QUERY_RE =
+  /^(?:ind\s*as|as|sa|sre|sae|srs|sqc|section|sec|chapter|ch|paper)\s+\d+[a-z]?$/i;
+
 /**
  * Searches descriptive sub-parts across all tests by chapter, standard, title, scenario, or prompt.
+ * Uses alphanumeric boundary matching for standard/number queries (so "Ind AS 2" never returns "Ind AS 23").
  */
 export function searchDescriptiveSubParts(
   tests: DescriptiveTestPaper[],
   query: string,
 ): DescriptiveQuestion[] {
-  const q = query.trim().toLowerCase();
+  const q = normalizeTopicLabel(query);
   const all = tests.flatMap((t) => t.questions);
   if (!q) return all;
 
+  const isStandardCodeQuery = STANDARD_CODE_QUERY_RE.test(q);
   const terms = q.split(/\s+/).filter(Boolean);
+
   return all.filter((item) => {
     const haystack = [
       item.title,
@@ -395,7 +442,16 @@ export function searchDescriptiveSubParts(
     ]
       .join(' ')
       .toLowerCase();
-    return terms.every((term) => haystack.includes(term));
+
+    if (isStandardCodeQuery) {
+      return matchesTopicBoundary(haystack, q);
+    }
+
+    return terms.every((term) =>
+      /^\d+[a-z]?$/.test(term)
+        ? matchesTopicBoundary(haystack, term)
+        : haystack.includes(term),
+    );
   });
 }
 
@@ -408,23 +464,19 @@ export function buildStandardFilteredDescriptiveTest(
   standardOrChapter: string,
   subjectId: SubjectId,
 ): DescriptiveTestPaper | null {
-  const target = standardOrChapter.trim().toLowerCase();
-  const matched = tests.flatMap((t) => t.questions).filter((q) => {
-    const tags = [
-      ...(q.standardsTested || []),
-      q.standardRef,
-      q.chapter,
-      q.parentTitle || '',
-    ].map((s) => s.toLowerCase());
-    return tags.some((s) => s === target || s.includes(target));
-  });
+  const target = standardOrChapter.trim();
+  if (!target) return null;
+
+  const matched = tests
+    .flatMap((t) => t.questions)
+    .filter((q) => doesQuestionMatchTopic(q, target));
 
   if (matched.length === 0) return null;
   const totalMarks = matched.reduce((sum, q) => sum + q.marks, 0);
   const subjectMeta = SUBJECT_MAP[subjectId];
 
   return {
-    testId: `std_${subjectId}_${target.replace(/[^a-z0-9]+/g, '_')}`,
+    testId: `std_${subjectId}_${target.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
     title: `${standardOrChapter} — Focused Descriptive Drill`,
     subjectId,
     subjectName: subjectMeta.name,
@@ -496,20 +548,13 @@ export function buildMultiStandardDescriptiveTest(
   );
   if (normalizedTargets.length === 0) return null;
 
-  const lowerTargets = normalizedTargets.map((t) => t.toLowerCase());
   const seenIds = new Set<string>();
   const matched: DescriptiveQuestion[] = [];
 
   for (const test of tests) {
     for (const q of test.questions) {
       if (seenIds.has(q.id)) continue;
-      const tags = [
-        ...(q.standardsTested || []),
-        q.standardRef,
-        q.chapter,
-        q.parentTitle || '',
-      ].map((s) => s.toLowerCase());
-      const hits = lowerTargets.some((target) => tags.some((s) => s === target || s.includes(target)));
+      const hits = normalizedTargets.some((target) => doesQuestionMatchTopic(q, target));
       if (hits) {
         seenIds.add(q.id);
         matched.push(q);

@@ -12,6 +12,7 @@ import {
   extractDescriptiveTopics,
   formatTimerClock,
   getStudioSplitPresetPercent,
+  matchesTopicBoundary,
   parseDescriptiveTestJson,
   searchDescriptiveSubParts,
 } from './descriptiveEngine';
@@ -163,4 +164,136 @@ test('clampStudioSplitPercent and getStudioSplitPresetPercent stay within usable
   assert.equal(getStudioSplitPresetPercent('balanced', 'vertical'), 38);
   assert.equal(getStudioSplitPresetPercent('canvas', 'vertical'), 14);
   assert.equal(getStudioSplitPresetPercent('balanced', 'horizontal'), 44);
+});
+
+test('topic filtering uses strict alphanumeric boundaries so Ind AS 2 never selects Ind AS 21, 23, 24, 27, or 102', () => {
+  assert.equal(matchesTopicBoundary('Ind AS 2', 'Ind AS 2'), true);
+  assert.equal(matchesTopicBoundary('Ind AS 2 - Inventories', 'Ind AS 2'), true);
+  assert.equal(matchesTopicBoundary('Ind AS 2 (Inventories)', 'Ind AS 2'), true);
+  assert.equal(matchesTopicBoundary('Ind AS 2, Ind AS 16', 'Ind AS 2'), true);
+  assert.equal(matchesTopicBoundary('Ind AS 21', 'Ind AS 2'), false);
+  assert.equal(matchesTopicBoundary('Ind AS 23', 'Ind AS 2'), false);
+  assert.equal(matchesTopicBoundary('Ind AS 24', 'Ind AS 2'), false);
+  assert.equal(matchesTopicBoundary('Ind AS 27', 'Ind AS 2'), false);
+  assert.equal(matchesTopicBoundary('Ind AS 28', 'Ind AS 2'), false);
+  assert.equal(matchesTopicBoundary('Ind AS 20', 'Ind AS 2'), false);
+  assert.equal(matchesTopicBoundary('Ind AS 102', 'Ind AS 2'), false);
+  assert.equal(matchesTopicBoundary('Section 9A', 'Section 9'), false);
+  assert.equal(matchesTopicBoundary('Section 9(1)', 'Section 9'), true);
+
+  const syntheticPaper = parseDescriptiveTestJson(
+    {
+      metadata: {
+        subject: 'Financial Reporting',
+        date: '2026-12-28',
+        test_title: 'Ind AS Prefix Collision Regression Test',
+      },
+      questions: [
+        {
+          question_no: 'Q1',
+          title: 'Integrated Case on Ind AS 2 and Ind AS 23',
+          sub_parts: [
+            {
+              sub_part_id: 'a',
+              question_ref: 'Q1(a)',
+              marks: 6,
+              standards_tested: ['Ind AS 2'],
+              question_text: 'Compute NRV of inventory under Ind AS 2.',
+            },
+            {
+              sub_part_id: 'b',
+              question_ref: 'Q1(b)',
+              marks: 6,
+              standards_tested: ['Ind AS 23'],
+              question_text: 'Compute borrowing cost capitalization over 2 years under Ind AS 23.',
+            },
+            {
+              sub_part_id: 'c',
+              question_ref: 'Q1(c)',
+              marks: 5,
+              standards_tested: ['Ind AS 21'],
+              question_text: 'Determine exchange difference under Ind AS 21.',
+            },
+            {
+              sub_part_id: 'd',
+              question_ref: 'Q1(d)',
+              marks: 5,
+              standards_tested: ['Ind AS 24'],
+              question_text: 'Identify related party disclosures under Ind AS 24.',
+            },
+          ],
+        },
+      ],
+    },
+    'Regression Test',
+    { subjectId: 'fr' },
+  );
+
+  assert.ok(syntheticPaper);
+
+  const indAs2Single = buildStandardFilteredDescriptiveTest([syntheticPaper], 'Ind AS 2', 'fr');
+  assert.ok(indAs2Single);
+  assert.deepEqual(
+    indAs2Single.questions.map((q) => q.questionRef),
+    ['Q1(a)'],
+  );
+
+  const indAs2Multi = buildMultiStandardDescriptiveTest([syntheticPaper], ['Ind AS 2'], 'fr');
+  assert.ok(indAs2Multi);
+  assert.deepEqual(
+    indAs2Multi.questions.map((q) => q.questionRef),
+    ['Q1(a)'],
+  );
+
+  const indAs2And23 = buildMultiStandardDescriptiveTest(
+    [syntheticPaper],
+    ['Ind AS 2', 'Ind AS 23'],
+    'fr',
+  );
+  assert.ok(indAs2And23);
+  assert.deepEqual(
+    indAs2And23.questions.map((q) => q.questionRef),
+    ['Q1(a)', 'Q1(b)'],
+  );
+
+  // Search box for "Ind AS 2" must also NOT match Ind AS 23 even though Q1(b) mentions "2 years"
+  const searchHits = searchDescriptiveSubParts([syntheticPaper], 'Ind AS 2');
+  assert.ok(searchHits.some((q) => q.questionRef === 'Q1(a)'));
+  // Note: Q1(b)-(d) share parentTitle mentioning "Ind AS 2 and Ind AS 23", so test standalone paper without shared title:
+  const standalonePaper = parseDescriptiveTestJson(
+    {
+      metadata: { subject: 'Financial Reporting', date: '2026-12-28', test_title: 'Standalone' },
+      questions: [
+        {
+          question_no: 'Q1',
+          title: 'Inventory Valuation',
+          standards_tested: ['Ind AS 2'],
+          marks: 5,
+          question_text: 'Value closing stock under Ind AS 2.',
+        },
+        {
+          question_no: 'Q2',
+          title: 'Borrowing Costs',
+          standards_tested: ['Ind AS 23'],
+          marks: 5,
+          question_text: 'Capitalize interest over 2 years under Ind AS 23.',
+        },
+        {
+          question_no: 'Q3',
+          title: 'Foreign Exchange',
+          standards_tested: ['Ind AS 21'],
+          marks: 5,
+          question_text: 'Translate monetary items under Ind AS 21.',
+        },
+      ],
+    },
+    'Standalone',
+    { subjectId: 'fr' },
+  );
+  assert.ok(standalonePaper);
+  const exactSearch = searchDescriptiveSubParts([standalonePaper], 'Ind AS 2');
+  assert.deepEqual(
+    exactSearch.map((q) => q.questionRef),
+    ['Q1'],
+  );
 });
