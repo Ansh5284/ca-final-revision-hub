@@ -20,6 +20,7 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   RotateCw,
   Volume2,
@@ -28,8 +29,15 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type { ChapterGroup, RevisionArtifact, ViewerWindowInstance } from '../types/archive';
-import { DRIVE_CONFIG, getIcaiStudyMaterialUrl } from '../config/driveConfig';
-import { getAccessToken } from '../services/googleAuth';
+import { getIcaiStudyMaterialUrl } from '../config/driveConfig';
+import {
+  ensureStandaloneAudioBuffered,
+  getAudioBufferSnapshot,
+  retryAudioTrackBuffer,
+  subscribeAudioMemoryCache,
+  type AudioBufferSnapshot,
+} from '../services/audioMemoryCache';
+import { isHarmlessAudioPlayError } from '../utils/audioBufferWindow';
 import { DEFAULT_AUDIO_PLAYBACK_SPEED } from '../utils/audioQueue';
 import { getAdjacentArtifact } from '../utils/viewerNavigation';
 import {
@@ -510,72 +518,34 @@ function LiveDriveAudioPlayer({
   isInteracting: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [audioSrc, setAudioSrc] = useState<string | null>(null);
-  const [useIframeFallback, setUseIframeFallback] = useState(false);
-  const [isLoadingStream, setIsLoadingStream] = useState(true);
+  const decodeRetryRef = useRef(false);
+  const [bufferSnap, setBufferSnap] = useState<AudioBufferSnapshot | null>(() =>
+    getAudioBufferSnapshot(artifact.id),
+  );
+  const [forcedFallback, setForcedFallback] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentSec, setCurrentSec] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
   const [speed, setSpeed] = useState<number>(DEFAULT_AUDIO_PLAYBACK_SPEED);
 
   useEffect(() => {
-    let cancelled = false;
-    let objectUrl: string | null = null;
-
-    setUseIframeFallback(false);
-    setIsLoadingStream(true);
+    decodeRetryRef.current = false;
+    setForcedFallback(false);
     setIsPlaying(false);
     setCurrentSec(0);
     setDurationSec(0);
 
-    async function resolveAudioStream() {
-      try {
-        const token = await getAccessToken();
-        if (token) {
-          const resp = await fetch(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(artifact.id)}?alt=media`,
-            { headers: { Authorization: `Bearer ${token}` } },
-          );
-          if (!resp.ok) throw new Error(`Drive audio stream failed (${resp.status})`);
-          const blob = await resp.blob();
-          if (cancelled) return;
-          objectUrl = URL.createObjectURL(blob);
-          setAudioSrc(objectUrl);
-          setIsLoadingStream(false);
-          return;
-        }
+    ensureStandaloneAudioBuffered(artifact);
+    setBufferSnap(getAudioBufferSnapshot(artifact.id));
 
-        const apiKey = DRIVE_CONFIG.apiKey.trim();
-        if (apiKey) {
-          const publicStreamUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-            artifact.id,
-          )}?alt=media&key=${encodeURIComponent(apiKey)}`;
-          if (!cancelled) {
-            setAudioSrc(publicStreamUrl);
-            setIsLoadingStream(false);
-          }
-          return;
-        }
+    return subscribeAudioMemoryCache(() => {
+      setBufferSnap(getAudioBufferSnapshot(artifact.id));
+    });
+  }, [artifact]);
 
-        if (!cancelled) {
-          setUseIframeFallback(true);
-          setIsLoadingStream(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setUseIframeFallback(true);
-          setIsLoadingStream(false);
-        }
-      }
-    }
-
-    void resolveAudioStream();
-
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [artifact.id]);
+  const audioSrc = bufferSnap?.status === 'ready' ? bufferSnap.objectUrl : null;
+  const isLoadingStream = !forcedFallback && (!bufferSnap || bufferSnap.status === 'loading');
+  const useIframeFallback = forcedFallback || bufferSnap?.status === 'error';
 
   // Apply chosen playback speed with pitch preservation whenever speed changes
   useEffect(() => {
@@ -589,20 +559,37 @@ function LiveDriveAudioPlayer({
 
   if (useIframeFallback && artifact.drivePreviewUrl) {
     return (
-      <div className="relative w-full h-full min-h-[360px] bg-white rounded-xl overflow-hidden border border-slate-200">
-        <iframe
-          title={artifact.title}
-          src={artifact.drivePreviewUrl}
-          className={`w-full h-full border-0 ${isInteracting ? 'pointer-events-none' : ''}`}
-          allow="autoplay; fullscreen"
-          sandbox="allow-scripts allow-same-origin"
-        />
-        <div
-          aria-hidden="true"
-          title="External pop-out and download are disabled"
-          onContextMenu={(e) => e.preventDefault()}
-          className="absolute top-0 right-0 w-20 h-14 bg-transparent cursor-not-allowed z-10"
-        />
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
+          <span>Google Drive fallback player active (speed controls unavailable in Drive iframe).</span>
+          <button
+            type="button"
+            onClick={() => {
+              decodeRetryRef.current = false;
+              setForcedFallback(false);
+              retryAudioTrackBuffer(artifact, true);
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#EFF6FF] border border-blue-200 text-[#1D4ED8] font-semibold hover:bg-blue-100 cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            Retry Native Player
+          </button>
+        </div>
+        <div className="relative w-full h-full min-h-[360px] bg-white rounded-xl overflow-hidden border border-slate-200">
+          <iframe
+            title={artifact.title}
+            src={artifact.drivePreviewUrl}
+            className={`w-full h-full border-0 ${isInteracting ? 'pointer-events-none' : ''}`}
+            allow="autoplay; fullscreen"
+            sandbox="allow-scripts allow-same-origin"
+          />
+          <div
+            aria-hidden="true"
+            title="External pop-out and download are disabled"
+            onContextMenu={(e) => e.preventDefault()}
+            className="absolute top-0 right-0 w-20 h-14 bg-transparent cursor-not-allowed z-10"
+          />
+        </div>
       </div>
     );
   }
@@ -612,8 +599,15 @@ function LiveDriveAudioPlayer({
     if (!el) return;
     if (el.paused) {
       el.playbackRate = speed;
-      el.play().catch(() => {
-        setUseIframeFallback(true);
+      if ('preservesPitch' in el) {
+        el.preservesPitch = true;
+      }
+      el.play().catch((err: unknown) => {
+        if (isHarmlessAudioPlayError(err)) {
+          setIsPlaying(false);
+          return;
+        }
+        setIsPlaying(false);
       });
     } else {
       el.pause();
@@ -639,20 +633,36 @@ function LiveDriveAudioPlayer({
     <div className="mx-auto max-w-3xl bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
       {audioSrc && (
         <audio
+          key={audioSrc}
           ref={audioRef}
           src={audioSrc}
-          preload="metadata"
+          preload="auto"
           controlsList="nodownload"
           onLoadedMetadata={(e) => {
             const el = e.currentTarget;
             setDurationSec(Number.isFinite(el.duration) ? el.duration : 0);
             el.playbackRate = speed;
+            if ('preservesPitch' in el) {
+              el.preservesPitch = true;
+            }
           }}
           onTimeUpdate={(e) => setCurrentSec(e.currentTarget.currentTime)}
-          onPlay={() => setIsPlaying(true)}
+          onPlay={(e) => {
+            if (e.currentTarget.playbackRate !== speed) {
+              e.currentTarget.playbackRate = speed;
+            }
+            setIsPlaying(true);
+          }}
           onPause={() => setIsPlaying(false)}
           onEnded={() => setIsPlaying(false)}
-          onError={() => setUseIframeFallback(true)}
+          onError={() => {
+            if (!decodeRetryRef.current) {
+              decodeRetryRef.current = true;
+              retryAudioTrackBuffer(artifact, true);
+              return;
+            }
+            setForcedFallback(true);
+          }}
           className="hidden"
         />
       )}
@@ -661,7 +671,13 @@ function LiveDriveAudioPlayer({
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB]">
             <Headphones className="w-4 h-4" aria-hidden="true" />
-            <span>Audio Overview · Live Drive Stream</span>
+            <span>
+              {isLoadingStream
+                ? bufferSnap?.progress !== null && bufferSnap?.progress !== undefined
+                  ? `Audio Overview · Buffering in memory (${bufferSnap.progress}%)`
+                  : 'Audio Overview · Loading into memory…'
+                : 'Audio Overview · Buffered in Memory'}
+            </span>
           </span>
           <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500">
             <Lock className="w-3 h-3" aria-hidden="true" />
@@ -792,12 +808,12 @@ function LiveDriveAudioPlayer({
       </div>
 
       <div className="px-6 py-3.5 border-t border-slate-200 bg-white text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
-        <span>Streaming directly from Google Drive with adjustable playback speed (1x–2x).</span>
+        <span>Buffered locally in memory with adjustable playback speed (1x–2x).</span>
         {artifact.drivePreviewUrl && (
           <button
             type="button"
-            onClick={() => setUseIframeFallback(true)}
-            className="text-[#2563EB] hover:underline font-medium"
+            onClick={() => setForcedFallback(true)}
+            className="text-[#2563EB] hover:underline font-medium cursor-pointer"
           >
             Switch to Drive player
           </button>

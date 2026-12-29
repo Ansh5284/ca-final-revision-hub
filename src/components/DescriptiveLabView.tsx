@@ -5,7 +5,6 @@ import {
   Calculator,
   Calendar,
   CheckCircle2,
-  CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -29,7 +28,6 @@ import {
   Search,
   Shuffle,
   Sparkles,
-  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -65,7 +63,6 @@ import {
 } from '../utils/descriptiveCanvas';
 import {
   buildMultiStandardDescriptiveTest,
-  buildRandomDescriptiveTest,
   buildSelectedQuestionsDescriptiveTest,
   buildSingleQuestionTestPaper,
   clampStudioSplitPercent,
@@ -78,10 +75,20 @@ import {
   type StudioSplitOrientation,
 } from '../utils/descriptiveEngine';
 import {
+  buildQuestionStatusMap,
+  countQuestionsByStatus,
+  filterQuestionsByStatus,
+  getInitialDescriptiveCalendarMonth,
+  getQuestionStatusInfo,
+  type DescriptiveStatusFilterSet,
+  type QuestionVaultStatusInfo,
+} from '../utils/descriptiveDashboard';
+import {
   buildPreparedAttachmentsFromDecrypted,
   findCatalogQuestionById,
   findMatchingVaultEntryForQuestion,
 } from '../utils/descriptiveVaultHydration';
+import { formatIsoDateReadable } from '../utils/quizCalendar';
 import {
   createWallClockTimer,
   pauseWallClockTimer,
@@ -97,6 +104,8 @@ import {
   DescriptiveBatchModal,
   type SessionQuestionAttachmentState,
 } from './DescriptiveBatchModal';
+import { DescriptiveCalendarWidget } from './DescriptiveCalendarWidget';
+import { DescriptiveHubQuestionRow } from './DescriptiveHubQuestionRow';
 import { DescriptiveVaultDrawer } from './DescriptiveVaultDrawer';
 import { FloatingCalculatorWidget } from './FloatingCalculatorWidget';
 import { ResizableStudioSplit } from './ResizableStudioSplit';
@@ -120,14 +129,30 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   activeVaultKey,
   onRequestUnlockVault,
 }) => {
-  // Hub Discovery State
+  // Hub Discovery State (Pop-Quiz-style Calendar + Chapter/Standard + Random + Status Filters)
   const [selectedSubjectId, setSelectedSubjectId] = useState<SubjectId>(defaultSubjectId);
   const [hubMode, setHubMode] = useState<HubMode>('date');
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedTestId, setExpandedTestId] = useState<string | null>(null);
   const [randomCount, setRandomCount] = useState<number>(3);
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
+  const [dateStatusFilters, setDateStatusFilters] = useState<DescriptiveStatusFilterSet>({
+    unanswered: true,
+    saved_pending: true,
+    evaluated: true,
+  });
+  const [chapterStatusFilters, setChapterStatusFilters] = useState<DescriptiveStatusFilterSet>({
+    unanswered: true,
+    saved_pending: true,
+    evaluated: false,
+  });
+  const [randomStatusFilters, setRandomStatusFilters] = useState<DescriptiveStatusFilterSet>({
+    unanswered: true,
+    saved_pending: false,
+    evaluated: false,
+  });
+  const [hubActionBusy, setHubActionBusy] = useState<string | null>(null);
+  const [hubActionError, setHubActionError] = useState<string | null>(null);
 
   // Custom Question State
   const [customTitle, setCustomTitle] = useState('');
@@ -189,9 +214,16 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   const [fallbackModelBanner, setFallbackModelBanner] = useState<string | null>(null);
 
   const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchModalInitialTab, setBatchModalInitialTab] = useState<'combined' | 'questionwise'>(
+    'combined',
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<'report' | 'vault'>('report');
   const [vaultEntries, setVaultEntries] = useState<EncryptedVaultEntryMeta[]>([]);
+  const [decryptedVaultPayloadsById, setDecryptedVaultPayloadsById] = useState<
+    Record<string, DecryptedVaultPayload>
+  >({});
+  const decryptedEntryStampRef = useRef<Record<string, number>>({});
   const [isLoadingVault, setIsLoadingVault] = useState(false);
   const [isSavingVault, setIsSavingVault] = useState(false);
   const [vaultSaveBanner, setVaultSaveBanner] = useState<string | null>(null);
@@ -214,6 +246,60 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
 
   const subjectTopics = useMemo(() => extractDescriptiveTopics(subjectTests), [subjectTests]);
 
+  const initialCalMonth = useMemo(
+    () => getInitialDescriptiveCalendarMonth(subjectTests),
+    [subjectTests],
+  );
+  const [calMonth, setCalMonth] = useState(initialCalMonth);
+  const [selectedDate, setSelectedDate] = useState<string>(
+    subjectTests[0]?.publishedDate || new Date().toISOString().slice(0, 10),
+  );
+
+  // Sync calendar anchor date whenever user switches subjects or new Drive tests load
+  useEffect(() => {
+    const nextMonth = getInitialDescriptiveCalendarMonth(subjectTests);
+    setCalMonth(nextMonth);
+    setSelectedDate(subjectTests[0]?.publishedDate || new Date().toISOString().slice(0, 10));
+    setSelectedTopics([]);
+    setSelectedQuestionIds([]);
+    setHubActionError(null);
+  }, [selectedSubjectId, subjectTests]);
+
+  const questionStatusMap = useMemo(
+    () => buildQuestionStatusMap(vaultEntries, decryptedVaultPayloadsById),
+    [vaultEntries, decryptedVaultPayloadsById],
+  );
+
+  const allSubjectQuestions = useMemo(
+    () => subjectTests.flatMap((t) => t.questions),
+    [subjectTests],
+  );
+
+  const subjectStatusCounts = useMemo(
+    () => countQuestionsByStatus(allSubjectQuestions, questionStatusMap),
+    [allSubjectQuestions, questionStatusMap],
+  );
+
+  const subjectCountBySubject = useMemo(() => {
+    const counts: Record<SubjectId, { testCount: number; questionCount: number }> = {
+      fr: { testCount: 0, questionCount: 0 },
+      afm: { testCount: 0, questionCount: 0 },
+      audit: { testCount: 0, questionCount: 0 },
+      dt: { testCount: 0, questionCount: 0 },
+      idt: { testCount: 0, questionCount: 0 },
+    };
+    for (const t of descriptiveTests) {
+      counts[t.subjectId].testCount += 1;
+      counts[t.subjectId].questionCount += t.questions.length;
+    }
+    return counts;
+  }, [descriptiveTests]);
+
+  const selectedDateTests = useMemo(
+    () => subjectTests.filter((t) => t.publishedDate === selectedDate),
+    [subjectTests, selectedDate],
+  );
+
   const searchedSubParts = useMemo(
     () => searchDescriptiveSubParts(subjectTests, searchQuery),
     [subjectTests, searchQuery],
@@ -223,6 +309,15 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     () => buildMultiStandardDescriptiveTest(subjectTests, selectedTopics, selectedSubjectId),
     [subjectTests, selectedTopics, selectedSubjectId],
   );
+
+  const filteredSelectedTopicsQuestions = useMemo(() => {
+    if (!selectedTopicsPaper) return [];
+    return filterQuestionsByStatus(
+      selectedTopicsPaper.questions,
+      questionStatusMap,
+      chapterStatusFilters,
+    );
+  }, [selectedTopicsPaper, questionStatusMap, chapterStatusFilters]);
 
   const selectedQuestionsPaper = useMemo(
     () => buildSelectedQuestionsDescriptiveTest(subjectTests, selectedQuestionIds, selectedSubjectId),
@@ -312,8 +407,54 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   useEffect(() => {
     if (authReady && communityUser) {
       void refreshVaultEntries();
+    } else if (authReady && !communityUser) {
+      setVaultEntries([]);
+      setDecryptedVaultPayloadsById({});
+      decryptedEntryStampRef.current = {};
     }
   }, [authReady, communityUser, refreshVaultEntries]);
+
+  // Lightweight background metadata-only decryption so every question across Calendar,
+  // Chapter/Standard, and Random Mix instantly shows Evaluated vs Saved (Pending AI) vs Unanswered
+  // without downloading binary PDF chunks or breaking zero-knowledge encryption.
+  useEffect(() => {
+    if (!communityUser || !activeVaultKey || vaultEntries.length === 0) return;
+    let cancelled = false;
+
+    const toDecrypt = vaultEntries.filter((entry) => {
+      if (entry.encryptionAlgo !== 'AES-256-GCM-WRAPPED') return false;
+      const stamp = entry.updatedAtMs || entry.createdAtMs;
+      return decryptedEntryStampRef.current[entry.id] !== stamp;
+    });
+    if (toDecrypt.length === 0) return;
+
+    void (async () => {
+      const updates: Record<string, DecryptedVaultPayload> = {};
+      for (const entry of toDecrypt) {
+        if (cancelled) break;
+        const stamp = entry.updatedAtMs || entry.createdAtMs;
+        try {
+          const payload = await decryptVaultEntryPayload({
+            entry,
+            user: communityUser,
+            vaultKey: activeVaultKey,
+          });
+          updates[entry.id] = payload;
+          decryptedEntryStampRef.current[entry.id] = stamp;
+        } catch {
+          // Mark attempted for this timestamp so we don't spin on entries encrypted with an older reset key
+          decryptedEntryStampRef.current[entry.id] = stamp;
+        }
+      }
+      if (!cancelled && Object.keys(updates).length > 0) {
+        setDecryptedVaultPayloadsById((prev) => ({ ...prev, ...updates }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [communityUser, activeVaultKey, vaultEntries]);
 
   // Wall-clock synced Countdown Timer Effect (accurate across background tabs, screensaver, and sleep)
   useEffect(() => {
@@ -1079,75 +1220,301 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     });
   };
 
+  const handlePracticeFreshQuestion = useCallback(
+    (q: DescriptiveQuestion) => {
+      manuallyClearedVaultQuestionsRef.current.add(q.id);
+      skipAutoRestoreQuestionIdRef.current = q.id;
+      startExamPaper(buildSingleQuestionTestPaper(q), 0, false, {
+        mode: 'typed',
+        attachments: [],
+        uploadNotes: '',
+        vaultNotice: null,
+        skipAutoRestore: true,
+      });
+    },
+    [startExamPaper],
+  );
+
+  const handleOpenSavedQuestionFromHub = useCallback(
+    async (
+      q: DescriptiveQuestion,
+      statusInfo: QuestionVaultStatusInfo,
+      openReportTab: boolean,
+      overrideKey?: CryptoKey,
+    ) => {
+      if (!statusInfo.entry || !communityUser) {
+        handlePracticeFreshQuestion(q);
+        return;
+      }
+      const entry = statusInfo.entry;
+      if (entry.encryptionAlgo !== 'AES-256-GCM-WRAPPED') {
+        setDrawerInitialTab('vault');
+        setDrawerOpen(true);
+        return;
+      }
+
+      const keyToUse = overrideKey || activeVaultKey;
+      if (!keyToUse) {
+        onRequestUnlockVault((unlockedKey) => {
+          void handleOpenSavedQuestionFromHub(q, statusInfo, openReportTab, unlockedKey);
+        });
+        return;
+      }
+
+      setHubActionBusy(q.id);
+      setHubActionError(null);
+      try {
+        const { payload, preparedAttachments } = await decryptSavedVaultEntryForQuestion(
+          entry,
+          keyToUse,
+        );
+        handleLoadVaultPayload(payload, preparedAttachments, entry);
+        if (openReportTab && payload.evaluation) {
+          setDrawerInitialTab('report');
+          setDrawerOpen(true);
+        }
+      } catch (err) {
+        setHubActionError(
+          err instanceof Error ? err.message : 'Could not open saved answer from Private Vault.',
+        );
+      } finally {
+        setHubActionBusy(null);
+      }
+    },
+    [
+      communityUser,
+      activeVaultKey,
+      onRequestUnlockVault,
+      decryptSavedVaultEntryForQuestion,
+      handlePracticeFreshQuestion,
+    ],
+  );
+
+  const handleAnalyzeSavedQuestionFromHub = useCallback(
+    async (
+      q: DescriptiveQuestion,
+      statusInfo: QuestionVaultStatusInfo,
+      overrideKey?: CryptoKey,
+    ) => {
+      if (!statusInfo.entry || !communityUser) {
+        handlePracticeFreshQuestion(q);
+        return;
+      }
+      const entry = statusInfo.entry;
+      if (entry.encryptionAlgo !== 'AES-256-GCM-WRAPPED') {
+        setDrawerInitialTab('vault');
+        setDrawerOpen(true);
+        return;
+      }
+
+      const keyToUse = overrideKey || activeVaultKey;
+      if (!keyToUse) {
+        onRequestUnlockVault((unlockedKey) => {
+          void handleAnalyzeSavedQuestionFromHub(q, statusInfo, unlockedKey);
+        });
+        return;
+      }
+
+      setHubActionBusy(q.id);
+      setHubActionError(null);
+      try {
+        const { payload, preparedAttachments } = await decryptSavedVaultEntryForQuestion(
+          entry,
+          keyToUse,
+        );
+        handleAnalyzeVaultPayload(payload, preparedAttachments, entry);
+      } catch (err) {
+        setHubActionError(
+          err instanceof Error ? err.message : 'Could not load saved answer for AI evaluation.',
+        );
+      } finally {
+        setHubActionBusy(null);
+      }
+    },
+    [
+      communityUser,
+      activeVaultKey,
+      onRequestUnlockVault,
+      decryptSavedVaultEntryForQuestion,
+      handlePracticeFreshQuestion,
+    ],
+  );
+
+  const handleOpenBatchForQuestions = useCallback(
+    (questions: DescriptiveQuestion[], initialTab: 'combined' | 'questionwise' = 'questionwise') => {
+      if (questions.length === 0) return;
+      if (questions.length === 1) {
+        const q = questions[0];
+        const info = getQuestionStatusInfo(q.id, questionStatusMap);
+        if (info.status === 'saved_pending') {
+          void handleAnalyzeSavedQuestionFromHub(q, info);
+        } else {
+          handlePracticeFreshQuestion(q);
+        }
+        return;
+      }
+      const paper = buildSelectedQuestionsDescriptiveTest(
+        subjectTests,
+        questions.map((q) => q.id),
+        selectedSubjectId,
+      );
+      if (!paper) return;
+      startExamPaper(paper, 0, true);
+      setBatchModalInitialTab(initialTab);
+      setBatchModalOpen(true);
+    },
+    [
+      questionStatusMap,
+      subjectTests,
+      selectedSubjectId,
+      startExamPaper,
+      handleAnalyzeSavedQuestionFromHub,
+      handlePracticeFreshQuestion,
+    ],
+  );
+
   // =========================================================================
-  // VIEW 1: DESCRIPTIVE TEST & QUESTION HUB (Date-Wise, Standard Search, Random, Custom)
+  // VIEW 1: DESCRIPTIVE DASHBOARD (Pop-Quiz-Style Calendar, Chapter/Standard, Random, Custom)
   // =========================================================================
   if (!activePaper || !activeQuestion) {
+    const activeSubject = SUBJECT_MAP[selectedSubjectId] || SUBJECT_MAP.fr;
+    const subjectVaultCount = vaultEntries.filter((e) => e.subjectId === selectedSubjectId).length;
+    const hasLockedSubjectVault = !activeVaultKey && subjectVaultCount > 0;
+
+    const selectedQuestionsPending = selectedQuestionsPaper
+      ? selectedQuestionsPaper.questions.filter(
+          (q) => getQuestionStatusInfo(q.id, questionStatusMap).status === 'saved_pending',
+        )
+      : [];
+
+    const filteredRandomPool = filterQuestionsByStatus(
+      allSubjectQuestions,
+      questionStatusMap,
+      randomStatusFilters,
+    );
+
     return (
-      <div className="space-y-6">
-        {/* Clean Header + Vault Access */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-slate-200">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Descriptive Answer Lab
-            </h1>
-            <p className="text-sm text-slate-600 mt-1">
-              Full-screen answer canvas, hand-drawable tables, floating Numpad calculator, and CA
-              Craft AI step-marking.
+      <div className="max-w-7xl mx-auto px-2 sm:px-4 py-2 sm:py-4 space-y-6">
+        {/* Header Banner (matching Pop Quiz dashboard aesthetic) */}
+        <header className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                CA Final Descriptive Answer Lab
+              </h1>
+              <span className="text-xs font-mono text-slate-500 tabular-nums">
+                {subjectTests.length} {subjectTests.length === 1 ? 'date' : 'dates'} ·{' '}
+                {allSubjectQuestions.length} sub-parts in {activeSubject.shortName}
+              </span>
+            </div>
+            <p className="text-sm text-slate-600 max-w-2xl">
+              Practice by calendar date, chapter/standard, or random mix — filter out already
+              answered questions, evaluate pending PDFs in 1 batch AI call, or reattempt graded
+              answers anytime.
             </p>
+            {allSubjectQuestions.length > 0 && (
+              <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 font-mono tabular-nums">
+                <span className="text-emerald-700 font-semibold">
+                  {subjectStatusCounts.evaluated} evaluated
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="text-amber-700 font-semibold">
+                  {subjectStatusCounts.saved_pending} saved pending AI
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="text-slate-600">
+                  {subjectStatusCounts.unanswered} unanswered
+                </span>
+              </div>
+            )}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {hasLockedSubjectVault && (
+              <button
+                type="button"
+                onClick={() => onRequestUnlockVault()}
+                className="px-3.5 py-2 text-xs font-semibold bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Lock className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                Unlock Statuses
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 setDrawerInitialTab('vault');
                 setDrawerOpen(true);
               }}
-              className="px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 hover:border-slate-300 text-slate-800 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-800 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
             >
-              <Lock className="w-3.5 h-3.5 text-emerald-700" />
+              <Lock className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
               Private Vault ({vaultEntries.length})
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Subject Switcher Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {/* Subject Switcher Bar (matching Pop Quiz tabs) */}
+        <div
+          role="tablist"
+          aria-label="Filter descriptive tests by CA Final subject"
+          className="flex flex-wrap items-center gap-2"
+        >
           {SUBJECTS.map((subj) => {
-            const count = descriptiveTests.filter((t) => t.subjectId === subj.id).length;
-            const active = selectedSubjectId === subj.id;
+            const isSelected = subj.id === selectedSubjectId;
+            const stats = subjectCountBySubject[subj.id];
             return (
               <button
                 key={subj.id}
                 type="button"
+                role="tab"
+                aria-selected={isSelected}
                 onClick={() => {
                   setSelectedSubjectId(subj.id);
                   setSearchQuery('');
-                  setSelectedTopics([]);
-                  setSelectedQuestionIds([]);
                 }}
-                className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                  isSelected
+                    ? 'bg-[#2563EB] text-white'
+                    : 'bg-white border border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                 }`}
               >
-                {subj.shortName}
-                <span className={`ml-1.5 font-mono ${active ? 'text-slate-300' : 'text-slate-400'}`}>
-                  {count}
+                <span>{subj.name}</span>
+                <span
+                  className={`font-mono tabular-nums text-[11px] ${
+                    isSelected ? 'text-blue-100' : 'text-slate-400'
+                  }`}
+                >
+                  {stats.questionCount}Q
                 </span>
               </button>
             );
           })}
         </div>
 
-        {/* Mode Selector Tabs + Search Bar */}
+        {/* Error / Busy Feedback Banner */}
+        {(hubActionError || hubActionBusy) && (
+          <div
+            className={`rounded-xl px-4 py-3 text-xs flex items-center gap-2 border ${
+              hubActionError
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : 'bg-[#EFF6FF] border-blue-200 text-[#1D4ED8]'
+            }`}
+          >
+            {hubActionBusy && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+            <span>
+              {hubActionError || 'Decrypting your saved answer from Private Vault…'}
+            </span>
+          </div>
+        )}
+
+        {/* Mode Segmented Control + Inline Search */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl self-start">
             {(
               [
-                { id: 'date', label: 'Date-Wise Tests', icon: Calendar },
-                { id: 'standard', label: 'Chapter / Standard', icon: Search },
+                { id: 'date', label: 'Date-Wise Calendar', icon: Calendar },
+                { id: 'standard', label: 'Chapter / Standard', icon: Layers },
                 { id: 'random', label: 'Random Mix', icon: Shuffle },
                 { id: 'custom', label: 'Custom Question', icon: Plus },
               ] as const
@@ -1156,13 +1523,13 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                 key={id}
                 type="button"
                 onClick={() => setHubMode(id)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                className={`px-3.5 py-2 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   hubMode === id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#2563EB] text-white'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                 {label}
               </button>
             ))}
@@ -1177,350 +1544,484 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Ind AS 116, Ind AS 103, SA 570..."
-                className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-sky-500"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB]"
               />
             </div>
           )}
         </div>
 
-        {/* HUB CONTENT BY MODE */}
+        {/* Sticky Multi-Question Selection Action Bar (persists across Calendar, Search & Chapter views) */}
+        {selectedQuestionsPaper && (
+          <div
+            data-testid="selected-questions-bar"
+            className="sticky top-16 z-20 p-3.5 bg-slate-900 text-white rounded-xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="text-xs flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-semibold">
+                {selectedQuestionsPaper.questions.length} Question
+                {selectedQuestionsPaper.questions.length === 1 ? '' : 's'} Selected
+              </span>
+              <span className="text-slate-400">·</span>
+              <span className="font-mono tabular-nums text-slate-200">
+                {selectedQuestionsPaper.totalMarks} Marks
+              </span>
+              <span className="text-slate-400">·</span>
+              <span className="font-mono tabular-nums text-sky-300">
+                {selectedQuestionsPaper.timeAllowedMinutes} min (2.5m/mark)
+              </span>
+              {selectedQuestionsPending.length > 0 && (
+                <>
+                  <span className="text-slate-400">·</span>
+                  <span className="font-mono tabular-nums text-amber-300">
+                    {selectedQuestionsPending.length} pending AI
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedQuestionIds([])}
+                className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+              >
+                Clear
+              </button>
+              {selectedQuestionsPending.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleOpenBatchForQuestions(selectedQuestionsPaper.questions, 'questionwise')
+                  }
+                  className="px-3.5 py-1.5 text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Batch AI Selected ({selectedQuestionsPaper.questions.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => startExamPaper(selectedQuestionsPaper, 0, true)}
+                className="px-4 py-1.5 text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-lg whitespace-nowrap cursor-pointer"
+              >
+                Start Selected ({selectedQuestionsPaper.questions.length})
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* =============================================================== */}
+        {/* MODE 1: DATE-WISE CALENDAR (Pop Quiz 5/7 Split Layout)           */}
+        {/* =============================================================== */}
         {hubMode === 'date' && (
           <div className="space-y-4">
-            {/* Multi-Question Selection Action Bar (persists across tests & search results) */}
-            {selectedQuestionsPaper && (
-              <div
-                data-testid="selected-questions-bar"
-                className="sticky top-16 z-20 p-3.5 bg-slate-900 text-white rounded-xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="text-xs flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="font-semibold">
-                    {selectedQuestionsPaper.questions.length} Question
-                    {selectedQuestionsPaper.questions.length === 1 ? '' : 's'} Selected
-                  </span>
-                  <span className="text-slate-400">·</span>
-                  <span className="font-mono tabular-nums text-slate-200">
-                    {selectedQuestionsPaper.totalMarks} Marks
-                  </span>
-                  <span className="text-slate-400">·</span>
-                  <span className="font-mono tabular-nums text-sky-300">
-                    {selectedQuestionsPaper.timeAllowedMinutes} min (2.5m/mark)
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedQuestionIds([])}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startExamPaper(selectedQuestionsPaper, 0, true)}
-                    className="px-4 py-1.5 text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 rounded-lg whitespace-nowrap cursor-pointer"
-                  >
-                    Start Selected ({selectedQuestionsPaper.questions.length})
-                  </button>
-                </div>
-              </div>
-            )}
-
             {searchQuery.trim() ? (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs text-slate-500">
-                    Showing {searchedSubParts.length} matching question
-                    {searchedSubParts.length === 1 ? '' : 's'} for &ldquo;{searchQuery}&rdquo;
-                  </p>
-                  {searchedSubParts.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        toggleBulkQuestionSelection(searchedSubParts.map((q) => q.id))
-                      }
-                      className="text-xs font-semibold text-sky-700 hover:text-sky-900 cursor-pointer"
-                    >
-                      {searchedSubParts.every((q) => selectedQuestionIds.includes(q.id))
-                        ? 'Deselect All Shown'
-                        : 'Select All Shown'}
-                    </button>
-                  )}
-                </div>
-                {searchedSubParts.length === 0 ? (
-                  <p className="py-10 text-center text-sm text-slate-500 bg-white border border-slate-200 rounded-xl">
-                    No descriptive questions matched &ldquo;{searchQuery}&rdquo; in{' '}
-                    {SUBJECT_MAP[selectedSubjectId].name}.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-slate-200 bg-white border border-slate-200 rounded-xl overflow-hidden">
-                    {searchedSubParts.map((q) => {
-                      const isChecked = selectedQuestionIds.includes(q.id);
-                      return (
-                        <div
-                          key={q.id}
-                          className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                            isChecked ? 'bg-sky-50/50' : 'hover:bg-slate-50/70'
-                          }`}
-                        >
-                          <div className="flex items-start gap-3 min-w-0">
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${q.questionRef || q.title}`}
-                              checked={isChecked}
-                              onChange={() => toggleQuestionSelection(q.id)}
-                              className="mt-1 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer shrink-0"
-                            />
-                            <div className="space-y-1 min-w-0">
-                              <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
-                                <span className="font-mono font-semibold text-slate-900">
-                                  {q.questionRef || 'Q1'}
-                                </span>
-                                <span>·</span>
-                                <span>{q.marks} Marks</span>
-                                <span>·</span>
-                                <span>{Math.round(q.marks * STANDARD_MINUTES_PER_MARK)} min</span>
-                                {q.sourceTestDate && (
-                                  <>
-                                    <span>·</span>
-                                    <span>{q.sourceTestDate}</span>
-                                  </>
-                                )}
-                              </div>
-                              <h3 className="text-sm font-semibold text-slate-900">{q.title}</h3>
-                              <p className="text-xs text-slate-500 truncate">{q.standardRef}</p>
-                            </div>
-                          </div>
+              (() => {
+                const searchCounts = countQuestionsByStatus(searchedSubParts, questionStatusMap);
+                const visibleSearch = filterQuestionsByStatus(
+                  searchedSubParts,
+                  questionStatusMap,
+                  dateStatusFilters,
+                );
+                return (
+                  <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                    <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-slate-900">
+                          Search results for &ldquo;{searchQuery}&rdquo;
+                        </p>
+                        <p className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
+                          {visibleSearch.length} of {searchedSubParts.length} matching sub-parts
+                          shown
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(
+                          [
+                            { key: 'unanswered', label: `Unanswered (${searchCounts.unanswered})` },
+                            {
+                              key: 'saved_pending',
+                              label: `Pending AI (${searchCounts.saved_pending})`,
+                            },
+                            { key: 'evaluated', label: `Evaluated (${searchCounts.evaluated})` },
+                          ] as const
+                        ).map(({ key, label }) => {
+                          const active = dateStatusFilters[key];
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                setDateStatusFilters((prev) => ({ ...prev, [key]: !prev[key] }))
+                              }
+                              className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                                active
+                                  ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
+                                  : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                        {visibleSearch.length > 0 && (
                           <button
                             type="button"
                             onClick={() =>
-                              startExamPaper(buildSingleQuestionTestPaper(q), 0, false)
+                              toggleBulkQuestionSelection(visibleSearch.map((q) => q.id))
                             }
-                            className="px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                            className="text-xs font-semibold text-[#2563EB] hover:underline whitespace-nowrap cursor-pointer ml-1"
                           >
-                            Practice ({Math.round(q.marks * STANDARD_MINUTES_PER_MARK)}m)
+                            {visibleSearch.every((q) => selectedQuestionIds.includes(q.id))
+                              ? 'Deselect All'
+                              : 'Select All'}
                           </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ) : subjectTests.length === 0 ? (
-              <div className="p-10 text-center bg-white border border-slate-200 rounded-xl space-y-2">
-                <p className="text-sm font-semibold text-slate-800">
-                  No descriptive JSON tests found yet for {SUBJECT_MAP[selectedSubjectId].name}
-                </p>
-                <p className="text-xs text-slate-500">
-                  Upload a JSON paper into Google Drive under{' '}
-                  <span className="font-mono">
-                    {SUBJECT_MAP[selectedSubjectId].shortName} &gt; Descriptive
-                  </span>{' '}
-                  or paste any question in Custom Question mode.
-                </p>
-              </div>
-            ) : (
-              subjectTests.map((paper) => {
-                const isExpanded = expandedTestId === paper.testId || subjectTests.length === 1;
-                const paperIds = paper.questions.map((q) => q.id);
-                const selectedInPaper = paperIds.filter((id) =>
-                  selectedQuestionIds.includes(id),
-                ).length;
-                const allInPaperSelected =
-                  paperIds.length > 0 && selectedInPaper === paperIds.length;
-
-                return (
-                  <div
-                    key={paper.testId}
-                    className="bg-white border border-slate-200 rounded-xl overflow-hidden"
-                  >
-                    <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="space-y-1 min-w-0">
-                        <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono font-semibold text-slate-700">
-                            {paper.publishedDate}
-                          </span>
-                          <span>·</span>
-                          <span className="font-mono tabular-nums">{paper.totalMarks} Marks</span>
-                          <span>·</span>
-                          <span className="font-mono tabular-nums">
-                            {paper.timeAllowedMinutes} min
-                          </span>
-                          <span>·</span>
-                          <span>
-                            {paper.totalQuestions}{' '}
-                            {paper.totalQuestions === 1 ? 'Question' : 'Questions'} (
-                            {paper.questions.length}{' '}
-                            {paper.questions.length === 1 ? 'sub-part' : 'sub-parts'})
-                          </span>
-                        </div>
-                        <h2 className="text-base font-bold text-slate-900">{paper.title}</h2>
-                        <p className="text-xs text-slate-500">{paper.sourceLabel}</p>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedTestId(isExpanded ? '__none__' : paper.testId)
-                          }
-                          className="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          Sub-parts
-                          {selectedInPaper > 0 && (
-                            <span className="font-mono text-sky-700">({selectedInPaper})</span>
-                          )}
-                          {isExpanded ? (
-                            <ChevronUp className="w-3.5 h-3.5" />
-                          ) : (
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => startExamPaper(paper, 0, true)}
-                          className="px-4 py-2 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 rounded-lg whitespace-nowrap cursor-pointer"
-                        >
-                          Start Full Test ({paper.timeAllowedMinutes}m)
-                        </button>
+                        )}
                       </div>
                     </div>
 
-                    {isExpanded && (
-                      <div className="border-t border-slate-200 bg-slate-50/50">
-                        <div className="px-5 py-2 border-b border-slate-200/80 flex items-center justify-between gap-2 text-xs text-slate-500">
-                          <span>Check multiple questions across tests to build a custom set</span>
-                          <button
-                            type="button"
-                            onClick={() => toggleBulkQuestionSelection(paperIds)}
-                            className="font-semibold text-sky-700 hover:text-sky-900 whitespace-nowrap cursor-pointer"
-                          >
-                            {allInPaperSelected ? 'Deselect All' : 'Select All'}
-                          </button>
-                        </div>
-                        <div className="divide-y divide-slate-100">
-                          {paper.questions.map((q, idx) => {
-                            const isChecked = selectedQuestionIds.includes(q.id);
-                            return (
-                              <div
-                                key={q.id}
-                                className={`px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors ${
-                                  isChecked ? 'bg-sky-50/60' : 'hover:bg-white'
-                                }`}
-                              >
-                                <div className="flex items-start gap-3 min-w-0">
-                                  <input
-                                    type="checkbox"
-                                    aria-label={`Select ${q.questionRef || `Q${idx + 1}`}`}
-                                    checked={isChecked}
-                                    onChange={() => toggleQuestionSelection(q.id)}
-                                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer shrink-0"
-                                  />
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-2 text-xs">
-                                      <span className="font-mono font-bold text-slate-900">
-                                        {q.questionRef || `Q${idx + 1}`}
-                                      </span>
-                                      <span className="text-slate-400">·</span>
-                                      <span className="font-mono tabular-nums text-slate-600">
-                                        {q.marks}M (
-                                        {Math.round(q.marks * STANDARD_MINUTES_PER_MARK)}m)
-                                      </span>
-                                      <span className="text-slate-400">·</span>
-                                      <span className="text-slate-600 truncate">
-                                        {q.standardRef}
-                                      </span>
-                                    </div>
-                                    <p className="text-xs text-slate-500 truncate mt-0.5">
-                                      {q.parentTitle || q.title}
-                                    </p>
+                    {visibleSearch.length === 0 ? (
+                      <p className="py-10 text-center text-sm text-slate-500">
+                        No matching questions under the active status filters.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-slate-100">
+                        {visibleSearch.map((q) => (
+                          <DescriptiveHubQuestionRow
+                            key={q.id}
+                            question={q}
+                            statusInfo={getQuestionStatusInfo(q.id, questionStatusMap)}
+                            isChecked={selectedQuestionIds.includes(q.id)}
+                            showDate
+                            onToggleSelect={toggleQuestionSelection}
+                            onPracticeFresh={handlePracticeFreshQuestion}
+                            onOpenSaved={(question, info, openReport) =>
+                              void handleOpenSavedQuestionFromHub(question, info, openReport)
+                            }
+                            onAnalyzeSaved={(question, info) =>
+                              void handleAnalyzeSavedQuestionFromHub(question, info)
+                            }
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()
+            ) : subjectTests.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center space-y-2">
+                <p className="text-base font-bold text-slate-900">
+                  No descriptive tests found for {activeSubject.name} yet
+                </p>
+                <p className="text-sm text-slate-600 max-w-lg mx-auto">
+                  Upload JSON papers under{' '}
+                  <span className="font-mono text-slate-800">
+                    {activeSubject.shortName} &gt; Descriptive
+                  </span>{' '}
+                  on Google Drive, or paste any question in Custom Question mode.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className="lg:col-span-5">
+                  <DescriptiveCalendarWidget
+                    year={calMonth.year}
+                    monthIndex={calMonth.monthIndex}
+                    selectedDate={selectedDate}
+                    tests={subjectTests}
+                    statusMap={questionStatusMap}
+                    onChangeMonth={setCalMonth}
+                    onSelectDate={setSelectedDate}
+                  />
+                </div>
+
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-slate-100">
+                      <div>
+                        <p className="text-xs font-mono text-[#2563EB] font-semibold">
+                          Selected Date
+                        </p>
+                        <h2 className="text-lg font-bold text-slate-900 mt-0.5">
+                          {formatIsoDateReadable(selectedDate)}
+                        </h2>
+                      </div>
+                      <span className="text-xs font-mono text-slate-500 tabular-nums">
+                        {selectedDateTests.length}{' '}
+                        {selectedDateTests.length === 1 ? 'test paper' : 'test papers'}
+                      </span>
+                    </div>
+
+                    {selectedDateTests.length === 0 ? (
+                      <div className="py-8 text-center space-y-2">
+                        <p className="text-sm font-medium text-slate-700">
+                          No {activeSubject.shortName} descriptive test published on{' '}
+                          {formatIsoDateReadable(selectedDate)}.
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Click any highlighted date on the calendar or pick a date chip below the
+                          calendar to inspect saved answers and practice.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-5">
+                        {selectedDateTests.map((paper) => {
+                          const counts = countQuestionsByStatus(paper.questions, questionStatusMap);
+                          const visibleQuestions = filterQuestionsByStatus(
+                            paper.questions,
+                            questionStatusMap,
+                            dateStatusFilters,
+                          );
+                          const pendingQuestions = paper.questions.filter(
+                            (q) =>
+                              getQuestionStatusInfo(q.id, questionStatusMap).status ===
+                              'saved_pending',
+                          );
+                          const unansweredQuestions = paper.questions.filter(
+                            (q) =>
+                              getQuestionStatusInfo(q.id, questionStatusMap).status ===
+                              'unanswered',
+                          );
+                          const allVisibleChecked =
+                            visibleQuestions.length > 0 &&
+                            visibleQuestions.every((q) => selectedQuestionIds.includes(q.id));
+
+                          return (
+                            <article
+                              key={paper.testId}
+                              className="rounded-xl border border-slate-200 overflow-hidden"
+                            >
+                              {/* Paper Summary Header */}
+                              <div className="p-4 sm:p-5 space-y-3.5 bg-white">
+                                <div className="space-y-1">
+                                  <p className="text-xs font-mono text-slate-500 tabular-nums">
+                                    {paper.questions.length} Sub-parts · {paper.totalMarks} Marks ·{' '}
+                                    {paper.timeAllowedMinutes} min
+                                  </p>
+                                  <h3 className="text-base font-bold text-slate-900 leading-snug">
+                                    {paper.title}
+                                  </h3>
+                                  <div className="text-xs flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono tabular-nums pt-0.5">
+                                    <span className="text-emerald-700 font-semibold">
+                                      {counts.evaluated} evaluated
+                                    </span>
+                                    <span className="text-slate-300">·</span>
+                                    <span className="text-amber-700 font-semibold">
+                                      {counts.saved_pending} pending AI
+                                    </span>
+                                    <span className="text-slate-300">·</span>
+                                    <span className="text-slate-500">
+                                      {counts.unanswered} unanswered
+                                    </span>
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-2 shrink-0 pl-7 sm:pl-0">
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => startExamPaper(paper, 0, true)}
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                                  >
+                                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                                    Start Full Test ({paper.timeAllowedMinutes}m)
+                                  </button>
+
+                                  {unansweredQuestions.length > 0 &&
+                                    unansweredQuestions.length < paper.questions.length && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const sub = buildSelectedQuestionsDescriptiveTest(
+                                            subjectTests,
+                                            unansweredQuestions.map((q) => q.id),
+                                            selectedSubjectId,
+                                          );
+                                          if (sub) startExamPaper(sub, 0, true);
+                                        }}
+                                        className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                                      >
+                                        Practice Unanswered ({unansweredQuestions.length})
+                                      </button>
+                                    )}
+
+                                  {pendingQuestions.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleOpenBatchForQuestions(pendingQuestions, 'questionwise')
+                                      }
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                                    >
+                                      <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                                      Analyze Pending ({pendingQuestions.length}) in 1 AI Call
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Status Filter Strip + Question List */}
+                              <div className="border-t border-slate-200 bg-slate-50/70 px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {(
+                                    [
+                                      {
+                                        key: 'unanswered',
+                                        label: `Unanswered (${counts.unanswered})`,
+                                      },
+                                      {
+                                        key: 'saved_pending',
+                                        label: `Pending AI (${counts.saved_pending})`,
+                                      },
+                                      {
+                                        key: 'evaluated',
+                                        label: `Evaluated (${counts.evaluated})`,
+                                      },
+                                    ] as const
+                                  ).map(({ key, label }) => {
+                                    const active = dateStatusFilters[key];
+                                    return (
+                                      <button
+                                        key={key}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() =>
+                                          setDateStatusFilters((prev) => ({
+                                            ...prev,
+                                            [key]: !prev[key],
+                                          }))
+                                        }
+                                        className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                                          active
+                                            ? 'bg-white border-slate-300 text-slate-900 shadow-2xs'
+                                            : 'bg-transparent border-transparent text-slate-500 hover:text-slate-800'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+
+                                {visibleQuestions.length > 0 && (
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      startExamPaper(buildSingleQuestionTestPaper(q), 0, false)
+                                      toggleBulkQuestionSelection(visibleQuestions.map((q) => q.id))
                                     }
-                                    className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 hover:border-sky-500 hover:text-sky-700 text-slate-800 rounded-md cursor-pointer"
+                                    className="text-xs font-semibold text-[#2563EB] hover:underline whitespace-nowrap cursor-pointer"
                                   >
-                                    Solo ({Math.round(q.marks * STANDARD_MINUTES_PER_MARK)}m)
+                                    {allVisibleChecked ? 'Deselect Shown' : 'Select Shown'}
                                   </button>
+                                )}
+                              </div>
+
+                              {visibleQuestions.length === 0 ? (
+                                <div className="p-6 text-center bg-white space-y-2">
+                                  <p className="text-xs text-slate-500">
+                                    No questions match the selected status toggles above.
+                                  </p>
                                   <button
                                     type="button"
-                                    onClick={() => startExamPaper(paper, idx, true)}
-                                    className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                                    onClick={() =>
+                                      setDateStatusFilters({
+                                        unanswered: true,
+                                        saved_pending: true,
+                                        evaluated: true,
+                                      })
+                                    }
+                                    className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
                                   >
-                                    Open in Test →
+                                    Show all {paper.questions.length} questions
                                   </button>
                                 </div>
-                              </div>
-                            );
-                          })}
-                        </div>
+                              ) : (
+                                <div className="divide-y divide-slate-100 bg-white">
+                                  {visibleQuestions.map((q) => (
+                                    <DescriptiveHubQuestionRow
+                                      key={q.id}
+                                      question={q}
+                                      statusInfo={getQuestionStatusInfo(q.id, questionStatusMap)}
+                                      isChecked={selectedQuestionIds.includes(q.id)}
+                                      onToggleSelect={toggleQuestionSelection}
+                                      onPracticeFresh={handlePracticeFreshQuestion}
+                                      onOpenSaved={(question, info, openReport) =>
+                                        void handleOpenSavedQuestionFromHub(
+                                          question,
+                                          info,
+                                          openReport,
+                                        )
+                                      }
+                                      onAnalyzeSaved={(question, info) =>
+                                        void handleAnalyzeSavedQuestionFromHub(question, info)
+                                      }
+                                    />
+                                  ))}
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
-                );
-              })
+                </div>
+              </div>
             )}
           </div>
         )}
 
+        {/* =============================================================== */}
+        {/* MODE 2: CHAPTER / STANDARD BUILDER (Pop Quiz Grid + Smart Filter) */}
+        {/* =============================================================== */}
         {hubMode === 'standard' && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {subjectTopics.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-500 bg-white border border-slate-200 rounded-xl">
-                No indexed standards available for {SUBJECT_MAP[selectedSubjectId].name} yet.
-              </p>
+              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+                No indexed standards available for {activeSubject.name} yet.
+              </div>
             ) : (
-              <>
-                {(() => {
-                  const visibleTopics = subjectTopics.filter(
-                    (b) =>
-                      !searchQuery.trim() ||
-                      b.topic.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-                  );
-                  const allVisibleSelected =
-                    visibleTopics.length > 0 &&
-                    visibleTopics.every((b) => selectedTopics.includes(b.topic));
+              (() => {
+                const visibleTopics = subjectTopics.filter(
+                  (b) =>
+                    !searchQuery.trim() ||
+                    b.topic.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+                );
+                const allVisibleSelected =
+                  visibleTopics.length > 0 &&
+                  visibleTopics.every((b) => selectedTopics.includes(b.topic));
 
-                  return (
-                    <>
-                      <div
-                        data-testid="selected-chapters-bar"
-                        className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                          selectedTopicsPaper
-                            ? 'bg-slate-900 border-slate-900 text-white shadow-sm'
-                            : 'bg-white border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        <div className="text-xs">
-                          {selectedTopicsPaper ? (
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                              <span className="font-semibold">
-                                {selectedTopics.length} Chapter
-                                {selectedTopics.length === 1 ? '' : 's'} Selected
-                              </span>
-                              <span className="text-slate-400">·</span>
-                              <span className="font-mono tabular-nums text-slate-200">
-                                {selectedTopicsPaper.questions.length} Sub-part
-                                {selectedTopicsPaper.questions.length === 1 ? '' : 's'}
-                              </span>
-                              <span className="text-slate-400">·</span>
-                              <span className="font-mono tabular-nums text-slate-200">
-                                {selectedTopicsPaper.totalMarks} Marks
-                              </span>
-                              <span className="text-slate-400">·</span>
-                              <span className="font-mono tabular-nums text-sky-300">
-                                {selectedTopicsPaper.timeAllowedMinutes} min
-                              </span>
-                            </div>
-                          ) : (
-                            <span>
-                              Select one or more chapters/standards below to combine all matching
-                              questions into a single timed drill.
-                            </span>
-                          )}
+                const topicPoolCounts = selectedTopicsPaper
+                  ? countQuestionsByStatus(selectedTopicsPaper.questions, questionStatusMap)
+                  : { total: 0, unanswered: 0, saved_pending: 0, evaluated: 0 };
+
+                const filteredTopicMarks = filteredSelectedTopicsQuestions.reduce(
+                  (s, q) => s + q.marks,
+                  0,
+                );
+                const filteredTopicMins = Math.round(
+                  filteredTopicMarks * STANDARD_MINUTES_PER_MARK,
+                );
+                const pendingInSelectedTopics = selectedTopicsPaper
+                  ? selectedTopicsPaper.questions.filter(
+                      (q) =>
+                        getQuestionStatusInfo(q.id, questionStatusMap).status === 'saved_pending',
+                    )
+                  : [];
+
+                return (
+                  <>
+                    <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                        <div className="space-y-1">
+                          <h2 className="text-lg font-bold text-slate-900">
+                            Build a Chapter / Standard Set ({activeSubject.shortName})
+                          </h2>
+                          <p className="text-xs text-slate-600">
+                            Pick one or more standards below, then toggle whether to include
+                            unanswered, saved pending-AI, or already-evaluated questions—so you
+                            never manually sift past completed answers.
+                          </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <button
@@ -1537,138 +2038,365 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                                 );
                               }
                             }}
-                            className={`px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-                              selectedTopicsPaper
-                                ? 'text-slate-300 hover:text-white'
-                                : 'text-sky-700 hover:text-sky-900'
-                            }`}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                           >
-                            {allVisibleSelected ? 'Deselect All' : 'Select All'}
+                            {allVisibleSelected ? 'Deselect all' : 'Select all'}
                           </button>
                           {selectedTopics.length > 0 && (
                             <button
                               type="button"
                               onClick={() => setSelectedTopics([])}
-                              className="px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                             >
                               Clear
                             </button>
                           )}
-                          <button
-                            type="button"
-                            disabled={!selectedTopicsPaper}
-                            onClick={() => {
-                              if (selectedTopicsPaper) {
-                                startExamPaper(selectedTopicsPaper, 0, true);
-                              }
-                            }}
-                            className="px-4 py-1.5 text-xs font-semibold bg-sky-500 hover:bg-sky-400 disabled:bg-slate-200 disabled:text-slate-400 text-slate-950 rounded-lg whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
-                          >
-                            {selectedTopicsPaper
-                              ? `Start Selected (${selectedTopicsPaper.questions.length} Qs · ${selectedTopicsPaper.timeAllowedMinutes}m)`
-                              : 'Start Selected Chapters'}
-                          </button>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {/* Pop-Quiz-style 4-column Topic Grid */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
                         {visibleTopics.map((bucket) => {
-                          const isSelected = selectedTopics.includes(bucket.topic);
+                          const active = selectedTopics.includes(bucket.topic);
+                          const bucketPaper = buildMultiStandardDescriptiveTest(
+                            subjectTests,
+                            [bucket.topic],
+                            selectedSubjectId,
+                          );
+                          const bCounts = bucketPaper
+                            ? countQuestionsByStatus(bucketPaper.questions, questionStatusMap)
+                            : { total: bucket.count, unanswered: bucket.count, saved_pending: 0, evaluated: 0 };
+
                           return (
                             <button
                               key={bucket.topic}
                               type="button"
-                              aria-pressed={isSelected}
+                              aria-pressed={active}
                               onClick={() => toggleTopicSelection(bucket.topic)}
-                              className={`text-left p-4 rounded-xl border transition-colors flex items-start gap-3 cursor-pointer ${
-                                isSelected
-                                  ? 'bg-sky-50/70 border-sky-500 ring-1 ring-sky-500/30'
-                                  : 'bg-white border-slate-200 hover:border-slate-300'
+                              className={`text-left px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
+                                  : 'bg-slate-50/70 border-slate-200 text-slate-800 hover:border-slate-300'
                               }`}
                             >
-                              {isSelected ? (
-                                <CheckSquare className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
-                              ) : (
-                                <Square className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
-                              )}
-                              <div className="space-y-1 min-w-0">
-                                <p className="text-sm font-semibold text-slate-900">
-                                  {bucket.topic}
-                                </p>
-                                <p className="text-xs text-slate-500 font-mono tabular-nums">
-                                  {bucket.count} sub-part{bucket.count === 1 ? '' : 's'} ·{' '}
-                                  {bucket.totalMarks} Marks ·{' '}
-                                  {Math.round(bucket.totalMarks * STANDARD_MINUTES_PER_MARK)} min
-                                </p>
-                              </div>
+                              <p className="text-xs font-semibold truncate">{bucket.topic}</p>
+                              <p
+                                className={`text-[11px] font-mono tabular-nums mt-0.5 ${
+                                  active ? 'text-[#2563EB]' : 'text-slate-500'
+                                }`}
+                              >
+                                {bucket.count} {bucket.count === 1 ? 'Q' : 'Qs'} ·{' '}
+                                {bucket.totalMarks}M
+                                {bCounts.evaluated > 0 ? ` · ${bCounts.evaluated} graded` : ''}
+                                {bCounts.saved_pending > 0 ? ` · ${bCounts.saved_pending} pending` : ''}
+                              </p>
                             </button>
                           );
                         })}
                       </div>
-                    </>
-                  );
-                })()}
-              </>
+
+                      {/* Status Inclusion Toggles & Primary Launch Bar */}
+                      <div
+                        data-testid="selected-chapters-bar"
+                        className="pt-4 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                      >
+                        <div className="space-y-2">
+                          <p className="text-xs font-semibold text-slate-700">
+                            Include questions by saved status
+                          </p>
+                          <div className="flex flex-wrap items-center gap-3">
+                            {(
+                              [
+                                {
+                                  key: 'unanswered',
+                                  label: 'Unanswered',
+                                  count: topicPoolCounts.unanswered,
+                                },
+                                {
+                                  key: 'saved_pending',
+                                  label: 'Saved · Pending AI',
+                                  count: topicPoolCounts.saved_pending,
+                                },
+                                {
+                                  key: 'evaluated',
+                                  label: 'Evaluated (Reattempt)',
+                                  count: topicPoolCounts.evaluated,
+                                },
+                              ] as const
+                            ).map(({ key, label, count }) => (
+                              <label
+                                key={key}
+                                className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={chapterStatusFilters[key]}
+                                  onChange={(e) =>
+                                    setChapterStatusFilters((prev) => ({
+                                      ...prev,
+                                      [key]: e.target.checked,
+                                    }))
+                                  }
+                                  className="h-4 w-4 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB] cursor-pointer"
+                                />
+                                <span>
+                                  {label}
+                                  {selectedTopicsPaper ? (
+                                    <span className="font-mono tabular-nums text-slate-500 ml-1">
+                                      ({count})
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {pendingInSelectedTopics.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleOpenBatchForQuestions(pendingInSelectedTopics, 'questionwise')
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                              Analyze Pending ({pendingInSelectedTopics.length}) in 1 AI Call
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={filteredSelectedTopicsQuestions.length === 0}
+                            onClick={() => {
+                              const built = buildSelectedQuestionsDescriptiveTest(
+                                subjectTests,
+                                filteredSelectedTopicsQuestions.map((q) => q.id),
+                                selectedSubjectId,
+                              );
+                              if (built) startExamPaper(built, 0, true);
+                            }}
+                            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-slate-300 text-white text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+                          >
+                            <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>
+                              {filteredSelectedTopicsQuestions.length > 0
+                                ? `Start Filtered (${filteredSelectedTopicsQuestions.length} Qs · ${filteredTopicMins}m)`
+                                : selectedTopics.length > 0
+                                  ? 'No Matching Status Selected'
+                                  : 'Select Standards to Start'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Live Matching Questions Preview List (lets user inspect, review, analyze, or hand-pick) */}
+                    {selectedTopicsPaper && (
+                      <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                        <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs text-slate-600">
+                            <span className="font-semibold text-slate-900">
+                              Matching Questions ({filteredSelectedTopicsQuestions.length} of{' '}
+                              {selectedTopicsPaper.questions.length})
+                            </span>
+                            {topicPoolCounts.evaluated > 0 && !chapterStatusFilters.evaluated && (
+                              <span className="text-slate-500 ml-2">
+                                · {topicPoolCounts.evaluated} already evaluated hidden
+                              </span>
+                            )}
+                          </div>
+                          {filteredSelectedTopicsQuestions.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toggleBulkQuestionSelection(
+                                  filteredSelectedTopicsQuestions.map((q) => q.id),
+                                )
+                              }
+                              className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                            >
+                              {filteredSelectedTopicsQuestions.every((q) =>
+                                selectedQuestionIds.includes(q.id),
+                              )
+                                ? 'Deselect All Shown'
+                                : 'Select All Shown'}
+                            </button>
+                          )}
+                        </div>
+
+                        {filteredSelectedTopicsQuestions.length === 0 ? (
+                          <div className="p-8 text-center space-y-2">
+                            <p className="text-sm font-medium text-slate-700">
+                              All {selectedTopicsPaper.questions.length} question
+                              {selectedTopicsPaper.questions.length === 1 ? '' : 's'} in the
+                              selected standard{selectedTopics.length === 1 ? '' : 's'} are excluded
+                              by your status checkboxes above.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setChapterStatusFilters({
+                                  unanswered: true,
+                                  saved_pending: true,
+                                  evaluated: true,
+                                })
+                              }
+                              className="px-3.5 py-1.5 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-lg cursor-pointer"
+                            >
+                              Show All Statuses (Including Evaluated)
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-100">
+                            {filteredSelectedTopicsQuestions.map((q) => (
+                              <DescriptiveHubQuestionRow
+                                key={q.id}
+                                question={q}
+                                statusInfo={getQuestionStatusInfo(q.id, questionStatusMap)}
+                                isChecked={selectedQuestionIds.includes(q.id)}
+                                showDate
+                                onToggleSelect={toggleQuestionSelection}
+                                onPracticeFresh={handlePracticeFreshQuestion}
+                                onOpenSaved={(question, info, openReport) =>
+                                  void handleOpenSavedQuestionFromHub(question, info, openReport)
+                                }
+                                onAnalyzeSaved={(question, info) =>
+                                  void handleAnalyzeSavedQuestionFromHub(question, info)
+                                }
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    )}
+                  </>
+                );
+              })()
             )}
           </div>
         )}
 
+        {/* =============================================================== */}
+        {/* MODE 3: RANDOM MIX (Pop Quiz Layout + Status Pool Toggles)       */}
+        {/* =============================================================== */}
         {hubMode === 'random' && (
-          <div className="p-6 bg-white border border-slate-200 rounded-xl space-y-4 max-w-xl">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Random Descriptive Mix Across All Dates
+          <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5 max-w-2xl">
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold text-slate-900">
+                Random Cross-Date Mix ({activeSubject.shortName})
               </h2>
-              <p className="text-xs text-slate-600 mt-1">
-                Shuffles sub-parts from all loaded {SUBJECT_MAP[selectedSubjectId].name} tests and
-                automatically sets the exam clock at 2.5 minutes per mark.
+              <p className="text-sm text-slate-600">
+                Draws sub-parts randomly across all {subjectTests.length}{' '}
+                {subjectTests.length === 1 ? 'date' : 'dates'} ({allSubjectQuestions.length} total
+                sub-parts) and automatically sets the exam clock at 2.5 minutes per mark.
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              {[2, 3, 5, 8].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setRandomCount(n)}
-                  className={`px-3.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
-                    randomCount === n
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {n} Questions
-                </button>
-              ))}
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-slate-700">Number of questions</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {[1, 2, 3, 5, 8].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setRandomCount(n)}
+                    className={`px-3.5 py-2 text-xs font-semibold rounded-xl cursor-pointer transition-colors ${
+                      randomCount === n
+                        ? 'bg-[#2563EB] text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {n} {n === 1 ? 'Question' : 'Questions'}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <p className="text-xs font-semibold text-slate-700">Draw randomly from</p>
+              <div className="flex flex-wrap items-center gap-4">
+                {(
+                  [
+                    {
+                      key: 'unanswered',
+                      label: 'Unanswered',
+                      count: subjectStatusCounts.unanswered,
+                    },
+                    {
+                      key: 'saved_pending',
+                      label: 'Saved · Pending AI',
+                      count: subjectStatusCounts.saved_pending,
+                    },
+                    {
+                      key: 'evaluated',
+                      label: 'Evaluated (Reattempt)',
+                      count: subjectStatusCounts.evaluated,
+                    },
+                  ] as const
+                ).map(({ key, label, count }) => (
+                  <label
+                    key={key}
+                    className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={randomStatusFilters[key]}
+                      onChange={(e) =>
+                        setRandomStatusFilters((prev) => ({ ...prev, [key]: e.target.checked }))
+                      }
+                      className="h-4 w-4 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB] cursor-pointer"
+                    />
+                    <span>
+                      {label}{' '}
+                      <span className="font-mono tabular-nums text-slate-500">({count})</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-slate-500 font-mono tabular-nums">
+                Eligible pool: {filteredRandomPool.length} sub-part
+                {filteredRandomPool.length === 1 ? '' : 's'}
+              </p>
+            </div>
+
             <button
               type="button"
-              disabled={subjectTests.length === 0}
+              disabled={filteredRandomPool.length === 0}
               onClick={() => {
-                const paper = buildRandomDescriptiveTest(
+                const shuffled = [...filteredRandomPool].sort(() => Math.random() - 0.5);
+                const pickedIds = shuffled.slice(0, randomCount).map((q) => q.id);
+                const built = buildSelectedQuestionsDescriptiveTest(
                   subjectTests,
+                  pickedIds,
                   selectedSubjectId,
-                  randomCount,
                 );
-                if (paper) startExamPaper(paper, 0, true);
+                if (built) startExamPaper(built, 0, true);
               }}
-              className="px-4 py-2.5 text-xs font-semibold bg-sky-600 hover:bg-sky-700 disabled:opacity-40 text-white rounded-lg inline-flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2.5 text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-slate-300 text-white rounded-xl inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed transition-colors"
             >
-              <Shuffle className="w-3.5 h-3.5" />
-              Launch Random Mix
+              <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
+              {filteredRandomPool.length > 0
+                ? `Launch Random Mix (${Math.min(randomCount, filteredRandomPool.length)} Qs)`
+                : 'No Questions in Selected Pool'}
             </button>
-          </div>
+          </section>
         )}
 
+        {/* =============================================================== */}
+        {/* MODE 4: CUSTOM QUESTION                                         */}
+        {/* =============================================================== */}
         {hubMode === 'custom' && (
           <form
             onSubmit={handleLaunchCustomQuestion}
-            className="p-6 bg-white border border-slate-200 rounded-xl space-y-4 max-w-2xl"
+            className="p-6 bg-white border border-slate-200 rounded-2xl space-y-4 max-w-2xl"
           >
             <div>
               <h2 className="text-base font-bold text-slate-900">Paste Any Question</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Timer automatically allocates {Math.round((Number(customMarks) || 8) * STANDARD_MINUTES_PER_MARK)}{' '}
-                minutes (2.5 min/mark).
+                Timer automatically allocates{' '}
+                {Math.round((Number(customMarks) || 8) * STANDARD_MINUTES_PER_MARK)} minutes (2.5
+                min/mark).
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1679,7 +2407,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
                   placeholder="e.g. Nov 2025 Q2(a) — Lease Modification"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
               <label className="space-y-1">
@@ -1690,7 +2418,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                   max={30}
                   value={customMarks}
                   onChange={(e) => setCustomMarks(Math.max(1, Number(e.target.value) || 4))}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB]"
                 />
               </label>
             </div>
@@ -1701,13 +2429,13 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
                 value={customPrompt}
                 onChange={(e) => setCustomPrompt(e.target.value)}
                 placeholder="Paste the complete case scenario and required points..."
-                className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-sky-500"
+                className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB]"
               />
             </label>
             {customError && <p className="text-xs text-rose-600">{customError}</p>}
             <button
               type="submit"
-              className="px-4 py-2.5 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-xl cursor-pointer"
             >
               Open in Exam Studio
             </button>
@@ -1723,12 +2451,18 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
           evaluation={null}
           evaluatedAt={null}
           vaultEntries={vaultEntries}
+          allTests={descriptiveTests}
+          defaultSubjectFilter={selectedSubjectId}
+          decryptedPayloadsById={decryptedVaultPayloadsById}
           isLoadingVault={isLoadingVault}
           activeVaultKey={activeVaultKey}
           onRequestUnlockVault={() => onRequestUnlockVault()}
           onRefreshVault={refreshVaultEntries}
           onLoadDecryptedIntoStudio={handleLoadVaultPayload}
           onAnalyzeDecryptedInStudio={handleAnalyzeVaultPayload}
+          onReattemptQuestionFresh={(payload) =>
+            handlePracticeFreshQuestion(buildQuestionFromVaultPayload(payload))
+          }
         />
       </div>
     );
@@ -2070,7 +2804,10 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             <button
               type="button"
               disabled={!communityUser}
-              onClick={() => setBatchModalOpen(true)}
+              onClick={() => {
+                setBatchModalInitialTab('combined');
+                setBatchModalOpen(true);
+              }}
               className="px-3.5 py-2 text-xs font-semibold bg-white border border-sky-200 hover:border-sky-400 text-sky-900 rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <Layers className="w-3.5 h-3.5 text-sky-600" />
@@ -2278,7 +3015,10 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
           {activePaper.questions.length > 1 && (
             <button
               type="button"
-              onClick={() => setBatchModalOpen(true)}
+              onClick={() => {
+                setBatchModalInitialTab('combined');
+                setBatchModalOpen(true);
+              }}
               title="Upload 1 combined PDF to split & save per question, or merge question-wise PDFs into 1 AI batch call"
               className="px-2.5 py-1.5 text-xs font-semibold bg-sky-50 border border-sky-200 hover:bg-sky-100 text-sky-900 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
@@ -2388,18 +3128,25 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         evaluation={activeEvalRecord?.evaluation || null}
         evaluatedAt={activeEvalRecord?.evaluatedAt || null}
         vaultEntries={vaultEntries}
+        allTests={descriptiveTests}
+        defaultSubjectFilter={selectedSubjectId}
+        decryptedPayloadsById={decryptedVaultPayloadsById}
         isLoadingVault={isLoadingVault}
         activeVaultKey={activeVaultKey}
         onRequestUnlockVault={() => onRequestUnlockVault()}
         onRefreshVault={refreshVaultEntries}
         onLoadDecryptedIntoStudio={handleLoadVaultPayload}
         onAnalyzeDecryptedInStudio={handleAnalyzeVaultPayload}
+        onReattemptQuestionFresh={(payload) =>
+          handlePracticeFreshQuestion(buildQuestionFromVaultPayload(payload))
+        }
       />
 
       {/* MULTI-QUESTION BATCH ANALYZE & SMART PDF SPLIT/MERGE MODAL */}
       <DescriptiveBatchModal
         key={activePaper.testId}
         isOpen={batchModalOpen}
+        initialTab={batchModalInitialTab}
         onClose={() => setBatchModalOpen(false)}
         paper={activePaper}
         communityUser={communityUser}

@@ -4,8 +4,10 @@ import {
   ArrowUp,
   Headphones,
   ListMusic,
+  Loader2,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
   RotateCw,
   SkipBack,
@@ -13,8 +15,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { DRIVE_CONFIG } from '../config/driveConfig';
-import { getAccessToken } from '../services/googleAuth';
+import {
+  clearAudioMemoryCache,
+  getAllAudioBufferSnapshots,
+  retryAudioTrackBuffer,
+  subscribeAudioMemoryCache,
+  syncAudioBufferWindow,
+  type AudioBufferSnapshot,
+} from '../services/audioMemoryCache';
+import { isHarmlessAudioPlayError } from '../utils/audioBufferWindow';
 import {
   AUDIO_PLAYBACK_SPEEDS,
   type AudioQueueState,
@@ -61,9 +70,12 @@ export function BackgroundAudioBar({
   const artifact = currentItem?.artifact || null;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [audioSrc, setAudioSrc] = useState<string | null>(null);
-  const [useIframeFallback, setUseIframeFallback] = useState(false);
-  const [isLoadingStream, setIsLoadingStream] = useState(false);
+  const decodeRetryAttemptedRef = useRef<Set<string>>(new Set());
+
+  const [bufferSnapshots, setBufferSnapshots] = useState<Record<string, AudioBufferSnapshot>>(() =>
+    getAllAudioBufferSnapshots(),
+  );
+  const [forcedFallbackTrackId, setForcedFallbackTrackId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentSec, setCurrentSec] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
@@ -75,101 +87,79 @@ export function BackgroundAudioBar({
     return Math.max(60, parseTimestampToSeconds(raw));
   }, [artifact?.demoContent?.durationLabel]);
 
-  // Resolve audio source whenever the active queued track changes
+  // Subscribe to the in-memory audio Blob cache manager
   useEffect(() => {
+    setBufferSnapshots(getAllAudioBufferSnapshots());
+    return subscribeAudioMemoryCache(() => {
+      setBufferSnapshots(getAllAudioBufferSnapshots());
+    });
+  }, []);
+
+  // Keep the sliding memory window strictly synced to [-1 .. +4] around currentIndex
+  useEffect(() => {
+    syncAudioBufferWindow(
+      items.map((entry) => entry.artifact),
+      currentIndex,
+    );
+  }, [items, currentIndex]);
+
+  const activeBuffer = artifact ? bufferSnapshots[artifact.id] || null : null;
+  const audioSrc =
+    isLiveDriveAudio && activeBuffer?.status === 'ready' ? activeBuffer.objectUrl : null;
+  const isLoadingStream =
+    isLiveDriveAudio &&
+    forcedFallbackTrackId !== artifact?.id &&
+    (!activeBuffer || activeBuffer.status === 'loading');
+  const useIframeFallback =
+    isLiveDriveAudio &&
+    Boolean(artifact) &&
+    (forcedFallbackTrackId === artifact!.id || activeBuffer?.status === 'error');
+
+  // Reset timeline counters when switching tracks
+  useEffect(() => {
+    setCurrentSec(0);
+    setForcedFallbackTrackId(null);
+
     if (!artifact) {
-      setAudioSrc(null);
       setIsPlaying(false);
-      setCurrentSec(0);
       setDurationSec(0);
-      setUseIframeFallback(false);
-      setIsLoadingStream(false);
       return;
     }
 
-    let cancelled = false;
-    let objectUrl: string | null = null;
-
-    setUseIframeFallback(false);
-    setCurrentSec(0);
-
     if (!artifact.drivePreviewUrl) {
-      // Demo/preview audio track: start playing immediately at selected speed
-      setAudioSrc(null);
       setDurationSec(demoTotalSec);
-      setIsLoadingStream(false);
       setIsPlaying(true);
       return;
     }
 
-    setIsLoadingStream(true);
     setDurationSec(0);
     setIsPlaying(false);
-
-    async function resolveStream() {
-      try {
-        const token = await getAccessToken();
-        if (token) {
-          const resp = await fetch(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(artifact!.id)}?alt=media`,
-            { headers: { Authorization: `Bearer ${token}` } },
-          );
-          if (!resp.ok) throw new Error(`Drive stream failed (${resp.status})`);
-          const blob = await resp.blob();
-          if (cancelled) return;
-          objectUrl = URL.createObjectURL(blob);
-          setAudioSrc(objectUrl);
-          setIsLoadingStream(false);
-          return;
-        }
-
-        const apiKey = DRIVE_CONFIG.apiKey.trim();
-        if (apiKey) {
-          const publicUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-            artifact!.id,
-          )}?alt=media&key=${encodeURIComponent(apiKey)}`;
-          if (!cancelled) {
-            setAudioSrc(publicUrl);
-            setIsLoadingStream(false);
-          }
-          return;
-        }
-
-        if (!cancelled) {
-          setUseIframeFallback(true);
-          setIsLoadingStream(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setUseIframeFallback(true);
-          setIsLoadingStream(false);
-        }
-      }
-    }
-
-    void resolveStream();
-
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
   }, [artifact?.id, artifact?.drivePreviewUrl, demoTotalSec]);
 
-  // Auto-play newly loaded HTML5 audio stream at the active speed (default 1.5x)
+  // Auto-play newly buffered local Blob audio immediately at the active speed (default 1.5x)
   useEffect(() => {
     const el = audioRef.current;
-    if (!el || !audioSrc) return;
+    if (!el || !audioSrc || useIframeFallback) return;
+
     el.playbackRate = speed;
     if ('preservesPitch' in el) {
       el.preservesPitch = true;
     }
-    el.play().catch(() => {
-      // Browser autoplay restriction: user can click Play directly on the bar
-      setIsPlaying(false);
-    });
-  }, [audioSrc]);
 
-  // Keep playbackRate synced whenever the user taps 1x / 1.25x / 1.5x / 1.75x / 2x
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch((err: unknown) => {
+        // Never switch to Drive iframe on autoplay policy or track-switch AbortError
+        if (isHarmlessAudioPlayError(err)) {
+          setIsPlaying(false);
+          return;
+        }
+        setIsPlaying(false);
+      });
+    }
+  }, [audioSrc, useIframeFallback]);
+
+  // Keep playbackRate locked whenever user switches 1x / 1.25x / 1.5x / 1.75x / 2x
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return;
@@ -199,6 +189,59 @@ export function BackgroundAudioBar({
     return () => window.clearInterval(timer);
   }, [artifact, isLiveDriveAudio, isPlaying, speed, demoTotalSec, currentIndex, items.length, onNext]);
 
+  // Wire OS / laptop media keys (Media Session API) for smooth background playback
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !artifact || !currentItem) {
+      return;
+    }
+
+    try {
+      if (typeof MediaMetadata !== 'undefined') {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: artifact.title,
+          artist: currentItem.chapterTitle,
+          album: 'CA Final Revision Hub',
+        });
+      }
+
+      navigator.mediaSession.setActionHandler('play', () => {
+        const el = audioRef.current;
+        if (el && el.paused) {
+          el.playbackRate = speed;
+          void el.play().catch(() => {});
+        }
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        audioRef.current?.pause();
+      });
+      navigator.mediaSession.setActionHandler(
+        'previoustrack',
+        currentIndex > 0 ? () => onPrev() : null,
+      );
+      navigator.mediaSession.setActionHandler(
+        'nexttrack',
+        currentIndex < items.length - 1 ? () => onNext() : null,
+      );
+      navigator.mediaSession.setActionHandler('seekbackward', () => {
+        const el = audioRef.current;
+        if (el) {
+          el.currentTime = Math.max(0, el.currentTime - 15);
+          setCurrentSec(el.currentTime);
+        }
+      });
+      navigator.mediaSession.setActionHandler('seekforward', () => {
+        const el = audioRef.current;
+        if (el) {
+          const maxVal = Number.isFinite(el.duration) ? el.duration : el.currentTime + 15;
+          el.currentTime = Math.min(maxVal, el.currentTime + 15);
+          setCurrentSec(el.currentTime);
+        }
+      });
+    } catch {
+      // Ignore unsupported Media Session action handlers
+    }
+  }, [artifact, currentItem, currentIndex, items.length, onNext, onPrev, speed]);
+
   if (!artifact || !currentItem) return null;
 
   const hasPrev = currentIndex > 0;
@@ -215,7 +258,16 @@ export function BackgroundAudioBar({
     if (!el) return;
     if (el.paused) {
       el.playbackRate = speed;
-      el.play().catch(() => setUseIframeFallback(true));
+      if ('preservesPitch' in el) {
+        el.preservesPitch = true;
+      }
+      el.play().catch((err: unknown) => {
+        if (isHarmlessAudioPlayError(err)) {
+          setIsPlaying(false);
+          return;
+        }
+        setIsPlaying(false);
+      });
     } else {
       el.pause();
     }
@@ -245,6 +297,37 @@ export function BackgroundAudioBar({
     setCurrentSec(nextSec);
   };
 
+  const handleAudioElementError = () => {
+    if (!artifact) return;
+    // Try one fresh re-download into memory before ever falling back to Drive iframe
+    if (!decodeRetryAttemptedRef.current.has(artifact.id)) {
+      decodeRetryAttemptedRef.current.add(artifact.id);
+      retryAudioTrackBuffer(artifact, true);
+      return;
+    }
+    setForcedFallbackTrackId(artifact.id);
+  };
+
+  const handleRetryNativePlayer = () => {
+    if (!artifact) return;
+    decodeRetryAttemptedRef.current.delete(artifact.id);
+    setForcedFallbackTrackId(null);
+    retryAudioTrackBuffer(artifact, true);
+  };
+
+  const handleClearQueue = () => {
+    setQueueDrawerOpen(false);
+    clearAudioMemoryCache();
+    onClearAll();
+  };
+
+  const loadingStatusLabel =
+    isLoadingStream && activeBuffer?.progress !== null && activeBuffer?.progress !== undefined
+      ? `Buffering in memory · ${activeBuffer.progress}%`
+      : isLoadingStream
+        ? 'Loading audio into memory…'
+        : `${currentItem.chapterTitle} · Track ${currentIndex + 1}/${items.length}`;
+
   return (
     <div
       role="region"
@@ -252,20 +335,36 @@ export function BackgroundAudioBar({
       data-testid="background-audio-bar"
       className="fixed bottom-0 inset-x-0 z-[920] bg-white/97 backdrop-blur-md border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]"
     >
-      {/* Hidden native HTML5 audio element for seamless background playback */}
+      {/* Hidden native HTML5 audio element backed by local in-memory Blob URL */}
       {isLiveDriveAudio && audioSrc && !useIframeFallback && (
         <audio
+          key={audioSrc}
           ref={audioRef}
           src={audioSrc}
-          preload="metadata"
+          preload="auto"
           controlsList="nodownload"
           onLoadedMetadata={(e) => {
             const el = e.currentTarget;
             setDurationSec(Number.isFinite(el.duration) ? el.duration : 0);
             el.playbackRate = speed;
+            if ('preservesPitch' in el) {
+              el.preservesPitch = true;
+            }
+          }}
+          onCanPlay={(e) => {
+            const el = e.currentTarget;
+            if (el.playbackRate !== speed) {
+              el.playbackRate = speed;
+            }
           }}
           onTimeUpdate={(e) => setCurrentSec(e.currentTarget.currentTime)}
-          onPlay={() => setIsPlaying(true)}
+          onPlay={(e) => {
+            const el = e.currentTarget;
+            if (el.playbackRate !== speed) {
+              el.playbackRate = speed;
+            }
+            setIsPlaying(true);
+          }}
           onPause={() => setIsPlaying(false)}
           onEnded={() => {
             if (currentIndex < items.length - 1) {
@@ -274,7 +373,7 @@ export function BackgroundAudioBar({
               setIsPlaying(false);
             }
           }}
-          onError={() => setUseIframeFallback(true)}
+          onError={handleAudioElementError}
           className="hidden"
         />
       )}
@@ -296,7 +395,7 @@ export function BackgroundAudioBar({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={onClearAll}
+                onClick={handleClearQueue}
                 className="text-[11px] font-medium text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
               >
                 Clear all
@@ -315,6 +414,21 @@ export function BackgroundAudioBar({
           <div className="overflow-y-auto divide-y divide-slate-100">
             {items.map((item, idx) => {
               const isCurrent = idx === currentIndex;
+              const snap = item.artifact.drivePreviewUrl
+                ? bufferSnapshots[item.artifact.id] || null
+                : null;
+              const bufferLabel = !item.artifact.drivePreviewUrl
+                ? null
+                : snap?.status === 'ready'
+                  ? 'In memory'
+                  : snap?.status === 'loading'
+                    ? snap.progress !== null
+                      ? `Buffering ${snap.progress}%`
+                      : 'Buffering…'
+                    : snap?.status === 'error'
+                      ? 'Retry needed'
+                      : null;
+
               return (
                 <div
                   key={item.artifact.id}
@@ -344,6 +458,22 @@ export function BackgroundAudioBar({
                       </span>
                       <span className="block text-[11px] text-slate-500 truncate">
                         {item.chapterTitle}
+                        {bufferLabel && (
+                          <>
+                            {' · '}
+                            <span
+                              className={
+                                snap?.status === 'ready'
+                                  ? 'text-emerald-700 font-medium'
+                                  : snap?.status === 'loading'
+                                    ? 'text-[#2563EB] font-mono tabular-nums'
+                                    : 'text-rose-600 font-medium'
+                              }
+                            >
+                              {bufferLabel}
+                            </span>
+                          </>
+                        )}
                       </span>
                     </span>
                   </button>
@@ -383,7 +513,7 @@ export function BackgroundAudioBar({
         </div>
       )}
 
-      {/* Drive iframe fallback strip only if direct CORS audio stream fails */}
+      {/* Drive iframe fallback strip only if full in-memory fetch retries fail */}
       {useIframeFallback && artifact.drivePreviewUrl ? (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex flex-col sm:flex-row items-center gap-3">
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -407,6 +537,14 @@ export function BackgroundAudioBar({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
+              onClick={handleRetryNativePlayer}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#EFF6FF] border border-blue-200 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-100 cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              Retry Native Player
+            </button>
+            <button
+              type="button"
               onClick={() => setQueueDrawerOpen((o) => !o)}
               aria-label="Toggle audio queue"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
@@ -416,7 +554,7 @@ export function BackgroundAudioBar({
             </button>
             <button
               type="button"
-              onClick={onClearAll}
+              onClick={handleClearQueue}
               aria-label="Stop and close audio player"
               className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
             >
@@ -440,8 +578,14 @@ export function BackgroundAudioBar({
                 >
                   {artifact.title}
                 </p>
-                <p className="text-[11px] text-slate-500 truncate leading-tight mt-0.5">
-                  {currentItem.chapterTitle} · Track {currentIndex + 1}/{items.length}
+                <p
+                  className={`text-[11px] truncate leading-tight mt-0.5 ${
+                    isLoadingStream
+                      ? 'text-[#2563EB] font-mono tabular-nums font-medium'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  {loadingStatusLabel}
                 </p>
               </div>
             </div>
@@ -471,10 +615,18 @@ export function BackgroundAudioBar({
                 type="button"
                 disabled={isLoadingStream}
                 onClick={handleTogglePlay}
-                aria-label={isPlaying ? 'Pause background audio' : 'Play background audio'}
-                className="w-9 h-9 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white flex items-center justify-center transition-colors disabled:opacity-60 cursor-pointer shrink-0 shadow-xs"
+                aria-label={
+                  isLoadingStream
+                    ? 'Loading audio into memory'
+                    : isPlaying
+                      ? 'Pause background audio'
+                      : 'Play background audio'
+                }
+                className="w-9 h-9 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white flex items-center justify-center transition-colors disabled:opacity-75 cursor-pointer shrink-0 shadow-xs"
               >
-                {isPlaying ? (
+                {isLoadingStream ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : isPlaying ? (
                   <Pause className="w-4 h-4" aria-hidden="true" />
                 ) : (
                   <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
@@ -585,10 +737,7 @@ export function BackgroundAudioBar({
 
               <button
                 type="button"
-                onClick={() => {
-                  setQueueDrawerOpen(false);
-                  onClearAll();
-                }}
+                onClick={handleClearQueue}
                 aria-label="Close background audio player"
                 title="Close background audio player"
                 className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"

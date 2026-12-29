@@ -570,7 +570,7 @@ export async function listEncryptedVaultEntries(user: User): Promise<EncryptedVa
     const q = query(
       collection(db, 'descriptiveSubmissions'),
       where('ownerId', '==', user.uid),
-      limit(40),
+      limit(200),
     );
     const snap = await getDocs(q);
     const entries: EncryptedVaultEntryMeta[] = snap.docs.map((d) => {

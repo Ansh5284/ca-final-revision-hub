@@ -1,35 +1,44 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
   BookOpen,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Eye,
   FileText,
   KeyRound,
   Loader2,
   Lock,
+  RotateCcw,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
   Unlock,
   X,
 } from 'lucide-react';
+import { SUBJECTS } from '../config/driveConfig';
 import type {
   DecryptedVaultPayload,
   DescriptiveEvaluation,
   DescriptiveQuestion,
+  DescriptiveTestPaper,
   EncryptedVaultEntryMeta,
   PreparedAnswerAttachment,
+  SubjectId,
 } from '../types/archive';
 import {
   decryptVaultEntryAttachments,
   decryptVaultEntryPayload,
   deleteEncryptedVaultEntry,
 } from '../services/descriptiveService';
+import { groupVaultEntriesByDate } from '../utils/descriptiveDashboard';
 import { buildPreparedAttachmentsFromDecrypted } from '../utils/descriptiveVaultHydration';
+import { formatIsoDateReadable } from '../utils/quizCalendar';
 import { validateVaultPassphrase } from '../utils/vaultCrypto';
 
 interface DescriptiveVaultDrawerProps {
@@ -41,6 +50,9 @@ interface DescriptiveVaultDrawerProps {
   evaluation: DescriptiveEvaluation | null;
   evaluatedAt: string | null;
   vaultEntries: EncryptedVaultEntryMeta[];
+  allTests?: DescriptiveTestPaper[];
+  defaultSubjectFilter?: SubjectId | 'all';
+  decryptedPayloadsById?: Record<string, DecryptedVaultPayload>;
   isLoadingVault: boolean;
   activeVaultKey: CryptoKey | null;
   onRequestUnlockVault: () => void;
@@ -55,6 +67,7 @@ interface DescriptiveVaultDrawerProps {
     restoredAttachments: PreparedAnswerAttachment[],
     entry: EncryptedVaultEntryMeta,
   ) => void;
+  onReattemptQuestionFresh?: (payload: DecryptedVaultPayload) => void;
 }
 
 export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
@@ -66,21 +79,33 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
   evaluation,
   evaluatedAt,
   vaultEntries,
+  allTests = [],
+  defaultSubjectFilter = 'all',
+  decryptedPayloadsById,
   isLoadingVault,
   activeVaultKey,
   onRequestUnlockVault,
   onRefreshVault,
   onLoadDecryptedIntoStudio,
   onAnalyzeDecryptedInStudio,
+  onReattemptQuestionFresh,
 }) => {
   const [tab, setTab] = useState<'report' | 'vault'>(initialTab);
-  const [decryptedMap, setDecryptedMap] = useState<Record<string, DecryptedVaultPayload>>({});
+  const [localDecryptedMap, setLocalDecryptedMap] = useState<Record<string, DecryptedVaultPayload>>(
+    {},
+  );
   const [failedAutoIds, setFailedAutoIds] = useState<Record<string, boolean>>({});
   const [decryptingId, setDecryptingId] = useState<string | null>(null);
   const [loadingStudioId, setLoadingStudioId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [showSuggestedSolution, setShowSuggestedSolution] = useState(false);
+
+  // Organized Vault Filters & Date-Group Accordions
+  const [subjectFilter, setSubjectFilter] = useState<SubjectId | 'all'>(defaultSubjectFilter);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'saved_pending' | 'evaluated'>('all');
+  const [vaultSearch, setVaultSearch] = useState('');
+  const [expandedDateKeys, setExpandedDateKeys] = useState<Record<string, boolean>>({});
 
   // Optional legacy passkey support ONLY for older pre-migration AES-256-GCM-PBKDF2 entries
   const [legacyPassEntryId, setLegacyPassEntryId] = useState<string | null>(null);
@@ -93,11 +118,19 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
     items: Array<{ fileName: string; mimeType: string; url: string }>;
   } | null>(null);
 
-  useEffect(() => {
-    if (isOpen) setTab(initialTab);
-  }, [isOpen, initialTab]);
+  const decryptedMap = useMemo(
+    () => ({ ...(decryptedPayloadsById || {}), ...localDecryptedMap }),
+    [decryptedPayloadsById, localDecryptedMap],
+  );
 
-  // Automatically decrypt account-key vault entries when drawer opens on Vault tab (zero prompts!)
+  useEffect(() => {
+    if (isOpen) {
+      setTab(initialTab);
+      setSubjectFilter(defaultSubjectFilter);
+    }
+  }, [isOpen, initialTab, defaultSubjectFilter]);
+
+  // Automatically decrypt any remaining account-key vault entries when drawer opens on Vault tab
   useEffect(() => {
     if (!isOpen || tab !== 'vault' || !communityUser || !activeVaultKey) return;
     let cancelled = false;
@@ -120,7 +153,7 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
             vaultKey: activeVaultKey,
           });
           if (!cancelled) {
-            setDecryptedMap((prev) => ({ ...prev, [entry.id]: payload }));
+            setLocalDecryptedMap((prev) => ({ ...prev, [entry.id]: payload }));
           }
         } catch {
           if (!cancelled) {
@@ -143,6 +176,47 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
       }
     };
   }, [viewingFiles]);
+
+  const dateGroups = useMemo(
+    () =>
+      groupVaultEntriesByDate({
+        entries: vaultEntries,
+        decryptedPayloadsById: decryptedMap,
+        allTests,
+        subjectFilter,
+        statusFilter,
+        searchQuery: vaultSearch,
+      }),
+    [vaultEntries, decryptedMap, allTests, subjectFilter, statusFilter, vaultSearch],
+  );
+
+  // Auto-expand the newest date group whenever groups change
+  const firstGroupKey = dateGroups[0]?.dateKey || '';
+  useEffect(() => {
+    if (firstGroupKey && expandedDateKeys[firstGroupKey] === undefined) {
+      setExpandedDateKeys((prev) => ({ ...prev, [firstGroupKey]: true }));
+    }
+  }, [firstGroupKey, expandedDateKeys]);
+
+  const totalPendingInSubject = useMemo(
+    () =>
+      vaultEntries.filter(
+        (e) =>
+          (subjectFilter === 'all' || e.subjectId === subjectFilter) &&
+          !decryptedMap[e.id]?.evaluation,
+      ).length,
+    [vaultEntries, subjectFilter, decryptedMap],
+  );
+
+  const totalEvaluatedInSubject = useMemo(
+    () =>
+      vaultEntries.filter(
+        (e) =>
+          (subjectFilter === 'all' || e.subjectId === subjectFilter) &&
+          Boolean(decryptedMap[e.id]?.evaluation),
+      ).length,
+    [vaultEntries, subjectFilter, decryptedMap],
+  );
 
   if (!isOpen) return null;
 
@@ -168,7 +242,7 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
         vaultKey: activeVaultKey,
         legacyPassphrase: legacyPass,
       });
-      setDecryptedMap((prev) => ({ ...prev, [entry.id]: payload }));
+      setLocalDecryptedMap((prev) => ({ ...prev, [entry.id]: payload }));
       if (legacyPass) {
         setLegacyPassByEntryId((prev) => ({ ...prev, [entry.id]: legacyPass }));
       }
@@ -204,7 +278,7 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
           vaultKey: activeVaultKey,
           legacyPassphrase: legacyPass,
         });
-        setDecryptedMap((prev) => ({ ...prev, [entry.id]: payload }));
+        setLocalDecryptedMap((prev) => ({ ...prev, [entry.id]: payload }));
       }
       const decryptedFiles = await decryptVaultEntryAttachments({
         entry,
@@ -282,7 +356,7 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
     setVaultError(null);
     try {
       await deleteEncryptedVaultEntry(entryId, communityUser);
-      setDecryptedMap((prev) => {
+      setLocalDecryptedMap((prev) => {
         const next = { ...prev };
         delete next[entryId];
         return next;
@@ -459,7 +533,7 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                 </div>
               )}
 
-              {/* Reference Suggested Solution from JSON (collapsible so student checks AFTER attempting) */}
+              {/* Reference Suggested Solution from JSON */}
               {activeQuestion?.suggestedAnswer && (
                 <div className="border-t border-slate-200 pt-4 space-y-2">
                   <button
@@ -522,31 +596,27 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
               )}
             </>
           ) : (
-            /* Zero-Knowledge Auto-Unlocked Encrypted Vault Tab */
+            /* Zero-Knowledge Organized Private Vault Tab (Grouped by Date + Subject & Status Filters) */
             <div className="space-y-4">
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-emerald-700" />
                     Zero-Knowledge AES-256-GCM Vault
                   </span>
                   <span
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
-                      isUnlocked
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-800'
+                    className={`text-[11px] font-semibold ${
+                      isUnlocked ? 'text-emerald-700' : 'text-amber-700'
                     }`}
                   >
                     {isUnlocked ? 'Auto-Unlocked' : 'Locked'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  All your answers, PDFs, and handwritten photos are encrypted in your browser using
-                  your login password&apos;s personal vault key before reaching Firebase. Neither
-                  other users nor admins can read or view them.
+                  Grouped by test date so saved answers stay organized as your archive grows.
                 </p>
 
-                {!isUnlocked ? (
+                {!isUnlocked && (
                   <button
                     type="button"
                     onClick={onRequestUnlockVault}
@@ -555,13 +625,77 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                     <KeyRound className="w-3.5 h-3.5" />
                     Confirm Password to Unlock Vault
                   </button>
-                ) : (
-                  <p className="text-xs text-emerald-700 font-medium inline-flex items-center gap-1.5">
-                    <KeyRound className="w-3.5 h-3.5" /> Unlocked automatically from your sign-in
-                    session — no password re-entry needed
-                  </p>
                 )}
               </div>
+
+              {/* Filters: Subject + Status + Search */}
+              {vaultEntries.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setSubjectFilter('all')}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer ${
+                        subjectFilter === 'all'
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      All
+                    </button>
+                    {SUBJECTS.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setSubjectFilter(s.id)}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer ${
+                          subjectFilter === s.id
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {s.shortName}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <div className="inline-flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg self-start">
+                      {(
+                        [
+                          { id: 'all', label: `All (${totalPendingInSubject + totalEvaluatedInSubject})` },
+                          { id: 'saved_pending', label: `Pending AI (${totalPendingInSubject})` },
+                          { id: 'evaluated', label: `Evaluated (${totalEvaluatedInSubject})` },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setStatusFilter(opt.id)}
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${
+                            statusFilter === opt.id
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="relative flex-1 min-w-0">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="search"
+                        value={vaultSearch}
+                        onChange={(e) => setVaultSearch(e.target.value)}
+                        placeholder="Search saved question..."
+                        className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#2563EB]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {vaultError && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
@@ -575,176 +709,250 @@ export const DescriptiveVaultDrawer: React.FC<DescriptiveVaultDrawerProps> = ({
                 </div>
               ) : vaultEntries.length === 0 ? (
                 <p className="text-xs text-slate-500 text-center py-8">
-                  No saved vault records yet. Click Encrypt &amp; Save from the Exam Studio to back
-                  up answers, PDFs, and AI reports privately in one click.
+                  No saved vault records yet. Save answers or split PDFs from the Exam Studio to
+                  back them up privately here.
+                </p>
+              ) : dateGroups.length === 0 ? (
+                <p className="text-xs text-slate-500 text-center py-8">
+                  No saved vault records match the selected subject or status filter.
                 </p>
               ) : (
-                <div className="space-y-2.5">
-                  {vaultEntries.map((entry) => {
-                    const dec = decryptedMap[entry.id];
-                    const isBusy = decryptingId === entry.id || deletingId === entry.id;
-                    const isLegacy = entry.encryptionAlgo === 'AES-256-GCM-PBKDF2';
-                    const isFailedAuto = Boolean(failedAutoIds[entry.id]);
+                <div className="space-y-3">
+                  {dateGroups.map((group) => {
+                    const isExpanded = Boolean(expandedDateKeys[group.dateKey]);
+                    const readableDate =
+                      group.dateKey === 'custom'
+                        ? 'Custom Questions'
+                        : formatIsoDateReadable(group.dateKey);
 
                     return (
                       <div
-                        key={entry.id}
-                        className="p-3.5 border border-slate-200 rounded-lg bg-white space-y-2"
+                        key={group.dateKey}
+                        className="border border-slate-200 rounded-xl overflow-hidden bg-white"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-slate-900 truncate">
-                              {dec
-                                ? dec.questionTitle
-                                : `Encrypted ${entry.subjectId.toUpperCase()} Answer`}
-                            </p>
-                            <p className="text-[11px] text-slate-500">
-                              {entry.mode.toUpperCase()} ·{' '}
-                              {new Date(entry.createdAtMs).toLocaleDateString()}
-                              {entry.chunkCount > 0 ? ` · ${entry.chunkCount} encrypted chunks` : ''}
-                              {isLegacy ? ' · Legacy passkey entry' : ''}
-                              {dec?.evaluation
-                                ? ` · Score ${dec.evaluation.awardedMarks}/${dec.evaluation.totalMarks}`
-                                : ''}
-                            </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedDateKeys((prev) => ({
+                              ...prev,
+                              [group.dateKey]: !prev[group.dateKey],
+                            }))
+                          }
+                          className="w-full px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100/80 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Calendar className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                            <span className="text-xs font-bold text-slate-900">{readableDate}</span>
+                            <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                              · {group.entries.length} saved
+                              {group.evaluatedCount > 0 ? ` · ${group.evaluatedCount} graded` : ''}
+                              {group.pendingCount > 0 ? ` · ${group.pendingCount} pending AI` : ''}
+                            </span>
                           </div>
-                          <button
-                            type="button"
-                            aria-label="Delete encrypted entry"
-                            disabled={isBusy}
-                            onClick={() => handleDeleteEntry(entry.id)}
-                            className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        {isFailedAuto && !dec && (
-                          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
-                            Encrypted with a previous vault key before a fresh key reset.
-                          </p>
-                        )}
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {!dec ? (
-                            isLegacy ? (
-                              legacyPassEntryId === entry.id ? (
-                                <form
-                                  onSubmit={(e) => {
-                                    e.preventDefault();
-                                    const err = validateVaultPassphrase(legacyPassInput);
-                                    if (err) {
-                                      setVaultError(err);
-                                      return;
-                                    }
-                                    void handleDecryptEntry(entry, legacyPassInput);
-                                  }}
-                                  className="flex items-center gap-2 w-full"
-                                >
-                                  <input
-                                    type="password"
-                                    autoFocus
-                                    value={legacyPassInput}
-                                    onChange={(e) => setLegacyPassInput(e.target.value)}
-                                    placeholder="Enter old manual passkey"
-                                    className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-sky-500"
-                                  />
-                                  <button
-                                    type="submit"
-                                    disabled={isBusy}
-                                    className="px-2.5 py-1 text-xs font-medium bg-slate-900 text-white rounded-md cursor-pointer"
-                                  >
-                                    Open
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setLegacyPassEntryId(null);
-                                      setLegacyPassInput('');
-                                    }}
-                                    className="px-2 py-1 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
-                                  >
-                                    Cancel
-                                  </button>
-                                </form>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => {
-                                    setVaultError(null);
-                                    setLegacyPassEntryId(entry.id);
-                                    setLegacyPassInput('');
-                                  }}
-                                  className="px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <KeyRound className="w-3 h-3" />
-                                  Unlock Legacy Entry
-                                </button>
-                              )
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleDecryptEntry(entry)}
-                                className="px-2.5 py-1 text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                {isBusy ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : (
-                                  <Unlock className="w-3 h-3" />
-                                )}
-                                {isUnlocked ? 'Decrypt' : 'Unlock & Decrypt'}
-                              </button>
-                            )
+                          {isExpanded ? (
+                            <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
                           ) : (
-                            <>
-                              <button
-                                type="button"
-                                disabled={loadingStudioId === entry.id || isBusy}
-                                onClick={() => void handleOpenInStudio(entry, dec, false)}
-                                className="px-2.5 py-1 text-xs font-medium bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                {loadingStudioId === entry.id ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : (
-                                  <FileText className="w-3 h-3" />
-                                )}
-                                {loadingStudioId === entry.id ? 'Loading…' : 'Load into Studio'}
-                              </button>
-                              {onAnalyzeDecryptedInStudio && (
-                                <button
-                                  type="button"
-                                  disabled={loadingStudioId === entry.id || isBusy}
-                                  onClick={() => void handleOpenInStudio(entry, dec, true)}
-                                  className="px-2.5 py-1 text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  {loadingStudioId === entry.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <Sparkles className="w-3 h-3" />
-                                  )}
-                                  {dec.evaluation ? 'Re-analyze with AI' : 'Analyze with AI'}
-                                </button>
-                              )}
-                              {dec.attachmentsMeta.length > 0 && (
-                                <button
-                                  type="button"
-                                  disabled={isBusy || loadingStudioId === entry.id}
-                                  onClick={() => handleViewAttachments(entry)}
-                                  className="px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 disabled:opacity-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  {isBusy ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <Eye className="w-3 h-3" />
-                                  )}
-                                  View Saved File ({dec.attachmentsMeta.length})
-                                </button>
-                              )}
-                            </>
+                            <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
                           )}
-                        </div>
+                        </button>
+
+                        {isExpanded && (
+                          <div className="divide-y divide-slate-100">
+                            {group.entries.map((entry) => {
+                              const dec = decryptedMap[entry.id];
+                              const isBusy = decryptingId === entry.id || deletingId === entry.id;
+                              const isLegacy = entry.encryptionAlgo === 'AES-256-GCM-PBKDF2';
+                              const isFailedAuto = Boolean(failedAutoIds[entry.id]);
+
+                              return (
+                                <div key={entry.id} className="p-3.5 bg-white space-y-2">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-slate-900 truncate">
+                                        {dec
+                                          ? dec.questionTitle
+                                          : `Encrypted ${entry.subjectId.toUpperCase()} Answer`}
+                                      </p>
+                                      <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
+                                        <span className="font-mono uppercase">{entry.subjectId}</span>
+                                        <span>·</span>
+                                        <span className="font-mono uppercase">{entry.mode}</span>
+                                        {dec?.evaluation ? (
+                                          <>
+                                            <span>·</span>
+                                            <span className="font-semibold text-emerald-700 font-mono tabular-nums inline-flex items-center gap-1">
+                                              <CheckCircle2 className="w-3 h-3" />
+                                              {dec.evaluation.awardedMarks}/
+                                              {dec.evaluation.totalMarks}
+                                            </span>
+                                          </>
+                                        ) : dec ? (
+                                          <>
+                                            <span>·</span>
+                                            <span className="font-medium text-amber-700 inline-flex items-center gap-1">
+                                              <Clock className="w-3 h-3" />
+                                              Pending AI
+                                            </span>
+                                          </>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      aria-label="Delete encrypted entry"
+                                      disabled={isBusy}
+                                      onClick={() => handleDeleteEntry(entry.id)}
+                                      className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+
+                                  {isFailedAuto && !dec && (
+                                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                                      Encrypted with a previous vault key before a fresh key reset.
+                                    </p>
+                                  )}
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {!dec ? (
+                                      isLegacy ? (
+                                        legacyPassEntryId === entry.id ? (
+                                          <form
+                                            onSubmit={(e) => {
+                                              e.preventDefault();
+                                              const err = validateVaultPassphrase(legacyPassInput);
+                                              if (err) {
+                                                setVaultError(err);
+                                                return;
+                                              }
+                                              void handleDecryptEntry(entry, legacyPassInput);
+                                            }}
+                                            className="flex items-center gap-2 w-full"
+                                          >
+                                            <input
+                                              type="password"
+                                              autoFocus
+                                              value={legacyPassInput}
+                                              onChange={(e) => setLegacyPassInput(e.target.value)}
+                                              placeholder="Enter old manual passkey"
+                                              className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-sky-500"
+                                            />
+                                            <button
+                                              type="submit"
+                                              disabled={isBusy}
+                                              className="px-2.5 py-1 text-xs font-medium bg-slate-900 text-white rounded-md cursor-pointer"
+                                            >
+                                              Open
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setLegacyPassEntryId(null);
+                                                setLegacyPassInput('');
+                                              }}
+                                              className="px-2 py-1 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                                            >
+                                              Cancel
+                                            </button>
+                                          </form>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() => {
+                                              setVaultError(null);
+                                              setLegacyPassEntryId(entry.id);
+                                              setLegacyPassInput('');
+                                            }}
+                                            className="px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                          >
+                                            <KeyRound className="w-3 h-3" />
+                                            Unlock Legacy Entry
+                                          </button>
+                                        )
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() => handleDecryptEntry(entry)}
+                                          className="px-2.5 py-1 text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                        >
+                                          {isBusy ? (
+                                            <Loader2 className="w-3 h-3 animate-spin" />
+                                          ) : (
+                                            <Unlock className="w-3 h-3" />
+                                          )}
+                                          {isUnlocked ? 'Decrypt' : 'Unlock & Decrypt'}
+                                        </button>
+                                      )
+                                    ) : (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={loadingStudioId === entry.id || isBusy}
+                                          onClick={() => void handleOpenInStudio(entry, dec, false)}
+                                          className="px-2.5 py-1 text-xs font-medium bg-[#2563EB] text-white hover:bg-[#1D4ED8] disabled:opacity-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                        >
+                                          {loadingStudioId === entry.id ? (
+                                            <Loader2 className="w-3 h-3 animate-spin" />
+                                          ) : (
+                                            <FileText className="w-3 h-3" />
+                                          )}
+                                          {dec.evaluation ? 'Review in Studio' : 'Load into Studio'}
+                                        </button>
+                                        {onAnalyzeDecryptedInStudio && (
+                                          <button
+                                            type="button"
+                                            disabled={loadingStudioId === entry.id || isBusy}
+                                            onClick={() => void handleOpenInStudio(entry, dec, true)}
+                                            className="px-2.5 py-1 text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                          >
+                                            {loadingStudioId === entry.id ? (
+                                              <Loader2 className="w-3 h-3 animate-spin" />
+                                            ) : (
+                                              <Sparkles className="w-3 h-3" />
+                                            )}
+                                            {dec.evaluation ? 'Re-analyze AI' : 'Analyze with AI'}
+                                          </button>
+                                        )}
+                                        {dec.evaluation && onReattemptQuestionFresh && (
+                                          <button
+                                            type="button"
+                                            disabled={loadingStudioId === entry.id || isBusy}
+                                            onClick={() => {
+                                              onReattemptQuestionFresh(dec);
+                                              onClose();
+                                            }}
+                                            className="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                          >
+                                            <RotateCcw className="w-3 h-3" />
+                                            Reattempt
+                                          </button>
+                                        )}
+                                        {dec.attachmentsMeta.length > 0 && (
+                                          <button
+                                            type="button"
+                                            disabled={isBusy || loadingStudioId === entry.id}
+                                            onClick={() => handleViewAttachments(entry)}
+                                            className="px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 disabled:opacity-50 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                          >
+                                            {isBusy ? (
+                                              <Loader2 className="w-3 h-3 animate-spin" />
+                                            ) : (
+                                              <Eye className="w-3 h-3" />
+                                            )}
+                                            File ({dec.attachmentsMeta.length})
+                                          </button>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

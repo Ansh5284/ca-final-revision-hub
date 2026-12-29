@@ -61,6 +61,7 @@ export interface SessionQuestionAttachmentState {
 
 interface DescriptiveBatchModalProps {
   isOpen: boolean;
+  initialTab?: BatchModalTab;
   onClose: () => void;
   paper: DescriptiveTestPaper;
   communityUser: User | null;
@@ -101,6 +102,7 @@ interface BatchCompletionSummary {
 
 export const DescriptiveBatchModal: React.FC<DescriptiveBatchModalProps> = ({
   isOpen,
+  initialTab = 'combined',
   onClose,
   paper,
   communityUser,
@@ -114,7 +116,13 @@ export const DescriptiveBatchModal: React.FC<DescriptiveBatchModalProps> = ({
   onVaultUpdated,
   onJumpToQuestionReport,
 }) => {
-  const [activeTab, setActiveTab] = useState<BatchModalTab>('combined');
+  const [activeTab, setActiveTab] = useState<BatchModalTab>(initialTab);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   // Tab 1: Single Combined PDF -> Split per question & Analyze in 1 AI call
   const [combinedPdf, setCombinedPdf] = useState<{
