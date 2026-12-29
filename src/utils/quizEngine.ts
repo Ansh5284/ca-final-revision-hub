@@ -529,6 +529,7 @@ export function buildChapterQuiz(
     selectedTopics: string[];
     carveOutsOnly?: boolean;
     maxQuestions?: number;
+    questionPredicate?: (question: McqQuestion) => boolean;
   },
 ): McqQuiz | null {
   const topicSet = new Set(options.selectedTopics.map((t) => t.trim().toLowerCase()));
@@ -554,7 +555,9 @@ export function buildChapterQuiz(
         );
         if (!matchesDirect && !matchesTopicFocus) continue;
       }
-      pool.push(makeScopedQuestion(q, quiz));
+      const scoped = makeScopedQuestion(q, quiz);
+      if (options.questionPredicate && !options.questionPredicate(scoped)) continue;
+      pool.push(scoped);
     }
   }
 
@@ -607,6 +610,7 @@ export function buildRandomQuiz(
     subjectId: SubjectId;
     subjectName: string;
     questionCount: number;
+    questionPredicate?: (question: McqQuestion) => boolean;
     rng?: () => number;
   },
 ): McqQuiz | null {
@@ -616,7 +620,9 @@ export function buildRandomQuiz(
   const pool: McqQuestion[] = [];
   for (const quiz of quizzes) {
     for (const q of quiz.questions) {
-      pool.push(makeScopedQuestion(q, quiz));
+      const scoped = makeScopedQuestion(q, quiz);
+      if (options.questionPredicate && !options.questionPredicate(scoped)) continue;
+      pool.push(scoped);
     }
   }
 

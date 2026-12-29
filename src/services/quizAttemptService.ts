@@ -90,7 +90,7 @@ export async function fetchUserQuizAttempts(user: User): Promise<QuizAttemptReco
     const q = query(
       collection(db, path),
       where('userId', '==', user.uid),
-      limit(100),
+      limit(200),
     );
     const snap = await getDocs(q);
     return snap.docs

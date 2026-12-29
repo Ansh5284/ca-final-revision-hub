@@ -56,8 +56,16 @@ import {
   buildRandomQuiz,
   evaluateMcqQuiz,
   extractQuizTopics,
-  reconstructQuizFromQuestionIds,
 } from '../utils/quizEngine';
+import {
+  buildQuizQuestionStatusMap,
+  countQuizQuestionsByStatus,
+  DEFAULT_QUIZ_STATUS_FILTERS,
+  filterQuizQuestionsByStatus,
+  getQuizQuestionStatusInfo,
+  resolveQuizForSavedAttempt,
+  type QuizStatusFilterSet,
+} from '../utils/quizQuestionStatus';
 import { sanitizeDisplayName } from '../utils/doubtValidation';
 import { sortQuestionReportsForAdmin } from '../utils/quizReviewValidation';
 import {
@@ -124,9 +132,15 @@ export function PopQuizView({
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [carveOutsOnly, setCarveOutsOnly] = useState(false);
   const [chapterLimit, setChapterLimit] = useState<number>(0); // 0 = all matching
+  const [chapterStatusFilters, setChapterStatusFilters] = useState<QuizStatusFilterSet>(() => ({
+    ...DEFAULT_QUIZ_STATUS_FILTERS,
+  }));
 
   // Random quiz builder state
   const [randomCount, setRandomCount] = useState<number>(15);
+  const [randomStatusFilters, setRandomStatusFilters] = useState<QuizStatusFilterSet>(() => ({
+    ...DEFAULT_QUIZ_STATUS_FILTERS,
+  }));
 
   // Active quiz runner state
   const [activeQuiz, setActiveQuiz] = useState<McqQuiz | null>(null);
@@ -254,16 +268,83 @@ export function PopQuizView({
 
   const topicInfo = useMemo(() => extractQuizTopics(subjectQuizzes), [subjectQuizzes]);
 
-  const matchingChapterQuestionCount = useMemo(() => {
-    if (selectedTopics.length === 0 && !carveOutsOnly) return 0;
+  const questionStatusMap = useMemo(
+    () => buildQuizQuestionStatusMap(subjectAttempts, selectedSubjectId),
+    [subjectAttempts, selectedSubjectId],
+  );
+
+  const allSubjectQuestionsForStatus = useMemo(
+    () =>
+      subjectQuizzes.flatMap((quiz) =>
+        quiz.questions.map((q) => ({
+          ...q,
+          sourceQuizDate: q.sourceQuizDate || quiz.publishedDate,
+        })),
+      ),
+    [subjectQuizzes],
+  );
+
+  const subjectStatusCounts = useMemo(
+    () => countQuizQuestionsByStatus(allSubjectQuestionsForStatus, questionStatusMap),
+    [allSubjectQuestionsForStatus, questionStatusMap],
+  );
+
+  const filteredRandomPoolCount = useMemo(
+    () =>
+      filterQuizQuestionsByStatus(
+        allSubjectQuestionsForStatus,
+        questionStatusMap,
+        randomStatusFilters,
+      ).length,
+    [allSubjectQuestionsForStatus, questionStatusMap, randomStatusFilters],
+  );
+
+  const topicStatusCountsMap = useMemo(() => {
+    const out: Record<
+      string,
+      { total: number; unanswered: number; saved_draft: number; submitted: number }
+    > = {};
+    for (const item of topicInfo.topics) {
+      const built = buildChapterQuiz(subjectQuizzes, {
+        subjectId: selectedSubjectId,
+        subjectName: activeSubject.name,
+        selectedTopics: [item.topic],
+      });
+      out[item.topic] = countQuizQuestionsByStatus(built ? built.questions : [], questionStatusMap);
+    }
+    return out;
+  }, [topicInfo.topics, subjectQuizzes, selectedSubjectId, activeSubject.name, questionStatusMap]);
+
+  const selectedTopicsPoolQuestions = useMemo(() => {
+    if (selectedTopics.length === 0 && !carveOutsOnly) return [];
     const preview = buildChapterQuiz(subjectQuizzes, {
       subjectId: selectedSubjectId,
       subjectName: activeSubject.name,
       selectedTopics,
       carveOutsOnly,
     });
-    return preview ? preview.questions.length : 0;
+    return preview ? preview.questions : [];
   }, [subjectQuizzes, selectedSubjectId, activeSubject.name, selectedTopics, carveOutsOnly]);
+
+  const selectedTopicsStatusCounts = useMemo(
+    () => countQuizQuestionsByStatus(selectedTopicsPoolQuestions, questionStatusMap),
+    [selectedTopicsPoolQuestions, questionStatusMap],
+  );
+
+  const matchingChapterQuestionCount = useMemo(
+    () =>
+      filterQuizQuestionsByStatus(
+        selectedTopicsPoolQuestions,
+        questionStatusMap,
+        chapterStatusFilters,
+      ).length,
+    [selectedTopicsPoolQuestions, questionStatusMap, chapterStatusFilters],
+  );
+
+  const inProgressChapterDrafts = useMemo(
+    () => subjectAttempts.filter((a) => a.mode === 'chapter' && a.status === 'in_progress'),
+    [subjectAttempts],
+  );
 
   const selectedDateQuizzes = useMemo(
     () => subjectQuizzes.filter((q) => q.publishedDate === selectedDate),
@@ -347,27 +428,27 @@ export function PopQuizView({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openCompletedAttemptReview = (attempt: QuizAttemptRecord) => {
-    // Find exact matching dated quiz, or reconstruct custom random/chapter quiz from saved questionIds
-    let matchedQuiz =
-      subjectQuizzes.find((q) => q.quizId === attempt.quizId) ||
-      quizzes.find((q) => q.quizId === attempt.quizId) ||
-      subjectQuizzes.find((q) => q.publishedDate === attempt.quizDate && attempt.mode === 'date') ||
-      null;
-
+  const openDraftAttemptForResume = (attempt: QuizAttemptRecord) => {
+    const matchedQuiz = resolveQuizForSavedAttempt(
+      quizzes,
+      attempt,
+      SUBJECT_MAP[attempt.subjectId]?.name || attempt.subjectId.toUpperCase(),
+    );
     if (!matchedQuiz) {
-      const subjectPool = quizzes.filter((q) => q.subjectId === attempt.subjectId);
-      matchedQuiz = reconstructQuizFromQuestionIds(subjectPool, {
-        quizId: attempt.quizId,
-        quizTitle: attempt.quizTitle,
-        subjectId: attempt.subjectId,
-        subjectName: SUBJECT_MAP[attempt.subjectId]?.name || attempt.subjectId.toUpperCase(),
-        quizDate: attempt.quizDate,
-        mode: attempt.mode,
-        filterLabel: attempt.filterLabel,
-        questionIds: attempt.questionIds,
-      });
+      setActionError(
+        'The source quiz JSON for this saved draft is no longer loaded in Drive.',
+      );
+      return;
     }
+    resumeDraftAttempt(matchedQuiz, attempt);
+  };
+
+  const openCompletedAttemptReview = (attempt: QuizAttemptRecord) => {
+    const matchedQuiz = resolveQuizForSavedAttempt(
+      quizzes,
+      attempt,
+      SUBJECT_MAP[attempt.subjectId]?.name || attempt.subjectId.toUpperCase(),
+    );
 
     if (!matchedQuiz) {
       setActionError(
@@ -405,9 +486,15 @@ export function PopQuizView({
       selectedTopics,
       carveOutsOnly,
       maxQuestions: chapterLimit > 0 ? chapterLimit : undefined,
+      questionPredicate: (q) =>
+        Boolean(chapterStatusFilters[getQuizQuestionStatusInfo(q, questionStatusMap).status]),
     });
     if (!built) {
-      setActionError('Select at least one chapter/standard or toggle Carve-Outs to start.');
+      setActionError(
+        selectedTopicsPoolQuestions.length > 0
+          ? 'No questions match the selected attempt status checkboxes. Enable another status above to start.'
+          : 'Select at least one chapter/standard or toggle Carve-Outs to start.',
+      );
       return;
     }
     startFreshQuizSession(built);
@@ -418,9 +505,13 @@ export function PopQuizView({
       subjectId: selectedSubjectId,
       subjectName: activeSubject.name,
       questionCount: randomCount,
+      questionPredicate: (q) =>
+        Boolean(randomStatusFilters[getQuizQuestionStatusInfo(q, questionStatusMap).status]),
     });
     if (!built) {
-      setActionError('No questions are available for this subject yet.');
+      setActionError(
+        'No questions match the selected status pool checkboxes. Enable at least one non-empty status above.',
+      );
       return;
     }
     startFreshQuizSession(built);
@@ -1141,13 +1232,21 @@ export function PopQuizView({
                                         : `Draft (${att.attemptedCount}/${att.totalQuestions})`}
                                     </p>
                                   </div>
-                                  {att.status === 'completed' && (
+                                  {att.status === 'completed' ? (
                                     <button
                                       type="button"
                                       onClick={() => openCompletedAttemptReview(att)}
                                       className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors cursor-pointer"
                                     >
                                       Review
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => openDraftAttemptForResume(att)}
+                                      className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold transition-colors cursor-pointer"
+                                    >
+                                      Resume Draft
                                     </button>
                                   )}
                                 </div>
@@ -1163,6 +1262,44 @@ export function PopQuizView({
               {/* MODE 2: CHAPTER / STANDARD / MODULE QUIZ BUILDER */}
               {builderTab === 'chapter' && (
                 <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+                  {/* Saved In-Progress Chapter Drafts Banner */}
+                  {inProgressChapterDrafts.length > 0 && (
+                    <div className="rounded-xl bg-amber-50/75 border border-amber-200 p-3.5 space-y-2">
+                      <p className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+                        <span>
+                          Saved Chapter Quiz Draft{inProgressChapterDrafts.length === 1 ? '' : 's'} (
+                          {inProgressChapterDrafts.length})
+                        </span>
+                      </p>
+                      <div className="space-y-2">
+                        {inProgressChapterDrafts.slice(0, 3).map((draft) => (
+                          <div
+                            key={draft.id}
+                            className="flex flex-wrap items-center justify-between gap-2 bg-white/90 border border-amber-200/80 rounded-lg px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 truncate">
+                                {draft.quizTitle}
+                              </p>
+                              <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                                {draft.attemptedCount} / {draft.totalQuestions} answered · Saved{' '}
+                                {formatIsoDateReadable(draft.quizDate)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openDraftAttemptForResume(draft)}
+                              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              Resume Draft
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                     <div className="space-y-1">
                       <h2 className="text-lg font-bold text-slate-900">
@@ -1170,8 +1307,8 @@ export function PopQuizView({
                       </h2>
                       <p className="text-xs text-slate-600">
                         Pick one or more standards/chapters from across all loaded{' '}
-                        {activeSubject.shortName} weekly quizzes. Case-study scenarios stay attached
-                        automatically.
+                        {activeSubject.shortName} weekly quizzes, then filter by unsaved, draft, or
+                        already-submitted questions below.
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -1199,6 +1336,9 @@ export function PopQuizView({
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
                     {topicInfo.topics.map((item) => {
                       const active = selectedTopics.includes(item.topic);
+                      const counts = topicStatusCountsMap[item.topic];
+                      const hasSavedActivity =
+                        counts && (counts.submitted > 0 || counts.saved_draft > 0);
                       return (
                         <button
                           key={item.topic}
@@ -1218,13 +1358,108 @@ export function PopQuizView({
                             }`}
                           >
                             {item.questionCount} {item.questionCount === 1 ? 'question' : 'questions'}
+                            {hasSavedActivity && (
+                              <>
+                                {' · '}
+                                {counts.submitted > 0 ? `${counts.submitted} done` : ''}
+                                {counts.submitted > 0 && counts.saved_draft > 0 ? ', ' : ''}
+                                {counts.saved_draft > 0 ? `${counts.saved_draft} draft` : ''}
+                              </>
+                            )}
                           </p>
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* Carve-Outs Filter & Question Cap */}
+                  {/* Attempt Status Inclusion Checkboxes (matches Descriptive Lab) */}
+                  <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-xs font-semibold text-slate-700">
+                        Include questions by attempt status
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Uncheck <span className="font-medium text-slate-700">Saved Draft</span> to
+                        skip questions already answered in another unsubmitted draft.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                      {(
+                        [
+                          {
+                            key: 'unanswered',
+                            label: 'Unsaved / Unanswered',
+                            count:
+                              selectedTopicsPoolQuestions.length > 0
+                                ? selectedTopicsStatusCounts.unanswered
+                                : subjectStatusCounts.unanswered,
+                          },
+                          {
+                            key: 'saved_draft',
+                            label: 'Saved Draft · Not Submitted',
+                            count:
+                              selectedTopicsPoolQuestions.length > 0
+                                ? selectedTopicsStatusCounts.saved_draft
+                                : subjectStatusCounts.saved_draft,
+                          },
+                          {
+                            key: 'submitted',
+                            label: 'Submitted · Reattempt',
+                            count:
+                              selectedTopicsPoolQuestions.length > 0
+                                ? selectedTopicsStatusCounts.submitted
+                                : subjectStatusCounts.submitted,
+                          },
+                        ] as const
+                      ).map(({ key, label, count }) => (
+                        <label
+                          key={key}
+                          className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={chapterStatusFilters[key]}
+                            onChange={(e) =>
+                              setChapterStatusFilters((prev) => ({
+                                ...prev,
+                                [key]: e.target.checked,
+                              }))
+                            }
+                            className="h-4 w-4 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB] cursor-pointer"
+                          />
+                          <span>
+                            {label}{' '}
+                            <span className="font-mono tabular-nums text-slate-500">({count})</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+
+                    {selectedTopicsPoolQuestions.length > 0 && matchingChapterQuestionCount === 0 && (
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+                        <span>
+                          All {selectedTopicsPoolQuestions.length} matching question
+                          {selectedTopicsPoolQuestions.length === 1 ? '' : 's'} are currently
+                          filtered out by your status checkboxes above.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setChapterStatusFilters({
+                              unanswered: true,
+                              saved_draft: true,
+                              submitted: true,
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Include All Statuses
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Carve-Outs Filter, Question Cap & Launch */}
                   <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex flex-wrap items-center gap-4">
                       {topicInfo.carveOutCount > 0 && (
@@ -1273,7 +1508,9 @@ export function PopQuizView({
                                 ? Math.min(chapterLimit, matchingChapterQuestionCount)
                                 : matchingChapterQuestionCount
                             } Qs)`
-                          : 'Select Chapters to Start'}
+                          : selectedTopicsPoolQuestions.length > 0
+                            ? 'No Matching Status Selected'
+                            : 'Select Chapters to Start'}
                       </span>
                     </button>
                   </div>
@@ -1322,17 +1559,71 @@ export function PopQuizView({
                     </div>
                   </div>
 
+                  <div className="space-y-2 pt-2 border-t border-slate-100">
+                    <p className="text-xs font-semibold text-slate-700">Draw randomly from</p>
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                      {(
+                        [
+                          {
+                            key: 'unanswered',
+                            label: 'Unsaved / Unanswered',
+                            count: subjectStatusCounts.unanswered,
+                          },
+                          {
+                            key: 'saved_draft',
+                            label: 'Saved Draft · Not Submitted',
+                            count: subjectStatusCounts.saved_draft,
+                          },
+                          {
+                            key: 'submitted',
+                            label: 'Submitted · Reattempt',
+                            count: subjectStatusCounts.submitted,
+                          },
+                        ] as const
+                      ).map(({ key, label, count }) => (
+                        <label
+                          key={key}
+                          className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={randomStatusFilters[key]}
+                            onChange={(e) =>
+                              setRandomStatusFilters((prev) => ({
+                                ...prev,
+                                [key]: e.target.checked,
+                              }))
+                            }
+                            className="h-4 w-4 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB] cursor-pointer"
+                          />
+                          <span>
+                            {label}{' '}
+                            <span className="font-mono tabular-nums text-slate-500">({count})</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-xs text-slate-500 font-mono tabular-nums">
+                      Eligible pool: {filteredRandomPoolCount} question
+                      {filteredRandomPoolCount === 1 ? '' : 's'}
+                    </p>
+                  </div>
+
                   <div className="pt-2">
                     <button
                       type="button"
                       onClick={handleStartRandomQuiz}
-                      disabled={topicInfo.totalQuestionPool === 0}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors cursor-pointer"
+                      disabled={filteredRandomPoolCount === 0}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-slate-300 text-white text-sm font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed"
                     >
                       <Shuffle className="w-4 h-4" aria-hidden="true" />
                       <span>
-                        Generate &amp; Start Random Quiz (
-                        {Math.min(randomCount, topicInfo.totalQuestionPool)} Qs)
+                        {filteredRandomPoolCount > 0
+                          ? `Generate & Start Random Quiz (${Math.min(
+                              randomCount,
+                              filteredRandomPoolCount,
+                            )} Qs)`
+                          : 'No Matching Status Selected'}
                       </span>
                     </button>
                   </div>
@@ -1393,10 +1684,7 @@ export function PopQuizView({
                           ) : (
                             <button
                               type="button"
-                              onClick={() => {
-                                const q = subjectQuizzes.find((item) => item.quizId === att.quizId);
-                                if (q) resumeDraftAttempt(q, att);
-                              }}
+                              onClick={() => openDraftAttemptForResume(att)}
                               className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition-colors cursor-pointer"
                             >
                               Resume
