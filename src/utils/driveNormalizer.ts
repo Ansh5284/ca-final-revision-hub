@@ -28,6 +28,10 @@ const PRACTICE_QUESTIONS_REGEX =
   /^(?:practice\s*(?:questions?|tests?|q\s*&?\s*a|papers?)|mock\s*tests?|test\s*series|question\s*bank)$/i;
 const MODULE_WRAPPER_REGEX =
   /^(?:modules?(?:\s+part\s+[a-z0-9]+)?|study\s*modules?|icai\s*modules?|textbooks?|bare\s*standards?|notes?|handouts?|study\s*material)$/i;
+const OFFICIAL_MODULES_FOLDER_REGEX =
+  /^(?:modules?(?:\s+part\s+[a-z0-9]+)?|study\s*modules?|icai\s*modules?|study\s*material)$/i;
+const HOSTABLE_NOTES_OR_BARE_FOLDER_REGEX =
+  /^(?:bare\s*standards?|notes?|handouts?|revisions?(?:\s+slides?(?:\s*(?:&|and)\s*(?:infographics?|charts?))?)?)$/i;
 const REVISION_WRAPPER_REGEX =
   /^(?:revisions?(?:\s+slides?(?:\s*(?:&|and)\s*(?:infographics?|charts?))?)?|revision\s*slides?|slides?(?:\s*decks?)?|infographics?|charts?|diagrams?|visuals?|mind\s*maps?|summary|summaries|flashcards?)$/i;
 const AUDIO_WRAPPER_REGEX =
@@ -138,6 +142,21 @@ export function stripLeadingOrderPrefix(segment: string): string {
 export function cleanDisplayTitle(fileName: string): string {
   const withoutExt = fileName.replace(/\.[a-zA-Z0-9]{2,5}$/, '');
   return withoutExt.replace(/[_]+/g, ' ').replace(/\s{2,}/g, ' ').trim() || fileName;
+}
+
+/**
+ * Returns true ONLY for files located inside a Subject > Modules folder
+ * (e.g. "0. Modules", "1. Modules Part A", "Study Modules", "ICAI Modules").
+ * Files inside Revisions, Notes, or Bare Standards folders are NOT copyrighted ICAI
+ * modules and remain directly previewable from Google Drive.
+ */
+export function isOfficialModuleFolderPath(pathSegments: string[]): boolean {
+  const stripped = pathSegments.map((s) => stripLeadingOrderPrefix(s).trim()).filter(Boolean);
+  if (stripped.length === 0) return false;
+  if (stripped.some((seg) => HOSTABLE_NOTES_OR_BARE_FOLDER_REGEX.test(seg))) {
+    return false;
+  }
+  return stripped.some((seg) => OFFICIAL_MODULES_FOLDER_REGEX.test(seg));
 }
 
 /**
@@ -825,7 +844,7 @@ export function normalizeDriveTreeToChapters(
     const standards = extractStandards(combinedText);
     const inferred = inferChapter(item.name, item.pathSegments, standards, subjectId);
 
-    const isUnhostableModule = category === 'module';
+    const isUnhostableModule = isOfficialModuleFolderPath(item.pathSegments);
     const artifact: RevisionArtifact = {
       id: item.id,
       subjectId,

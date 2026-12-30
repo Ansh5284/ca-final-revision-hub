@@ -372,8 +372,8 @@ test('marks all module PDFs as unhostable with subject-specific official ICAI re
     fr: 'https://www.icai.org/post/sm-final-p1-may2027',
     afm: 'https://www.icai.org/post/sm-final-p2-may2026',
     audit: 'https://www.icai.org/post/sm-final-p3-may2027',
-    dt: 'https://www.icai.org/post/sm-final-p4-may2027',
-    idt: 'https://www.icai.org/post/sm-final-p5-may2027',
+    dt: 'https://www.icai.org/post/sm-final-p4-may-nov2027',
+    idt: 'https://www.icai.org/post/sm-final-p5-may-nov-2027',
   } as const;
 
   (Object.keys(expectedUrls) as Array<keyof typeof expectedUrls>).forEach((subjectId) => {
@@ -384,6 +384,20 @@ test('marks all module PDFs as unhostable with subject-specific official ICAI re
         mimeType: 'application/pdf',
         size: '4500000',
         pathSegments: ['1. Modules'],
+      },
+      {
+        id: `${subjectId}-notes-1`,
+        name: 'Chapter 1 Core Concepts Notes.pdf',
+        mimeType: 'application/pdf',
+        size: '1500000',
+        pathSegments: ['3. Revisions', 'Chapter 1 Core Concepts', 'Notes'],
+      },
+      {
+        id: `${subjectId}-bare-1`,
+        name: 'Chapter 1 Bare Standard Text.pdf',
+        mimeType: 'application/pdf',
+        size: '1800000',
+        pathSegments: ['3. Revisions', 'Chapter 1 Core Concepts', 'Bare Standards'],
       },
       {
         id: `${subjectId}-slides-1`,
@@ -404,14 +418,29 @@ test('marks all module PDFs as unhostable with subject-specific official ICAI re
     const { chapters } = normalizeDriveTreeToChapters(subjectId, rawItems, 'drive_public');
     assert.equal(chapters.length, 1);
     assert.equal(chapters[0].chapterNumber, 1);
-    assert.equal(chapters[0].modules.length, 1);
+    assert.equal(chapters[0].modules.length, 3);
     assert.equal(chapters[0].slides.length, 1);
     assert.equal(chapters[0].infographics.length, 1);
 
-    const mod = chapters[0].modules[0];
+    const mod = chapters[0].modules.find((a) => a.id === `${subjectId}-mod-1`);
+    const notes = chapters[0].modules.find((a) => a.id === `${subjectId}-notes-1`);
+    const bare = chapters[0].modules.find((a) => a.id === `${subjectId}-bare-1`);
+
+    assert.ok(mod);
     assert.equal(mod.drivePreviewUrl, null, `${subjectId} module must never expose a Drive preview URL`);
     assert.equal(mod.sizeBytes, null);
     assert.equal(mod.externalRedirectUrl, expectedUrls[subjectId]);
+
+    // Notes and Bare Standards inside Revisions MUST stay directly previewable from Drive
+    assert.ok(notes);
+    assert.ok(notes.drivePreviewUrl?.includes(`${subjectId}-notes-1`));
+    assert.equal(notes.externalRedirectUrl, null);
+    assert.equal(notes.sizeBytes, 1500000);
+
+    assert.ok(bare);
+    assert.ok(bare.drivePreviewUrl?.includes(`${subjectId}-bare-1`));
+    assert.equal(bare.externalRedirectUrl, null);
+    assert.equal(bare.sizeBytes, 1800000);
 
     // Companion slides and infographics remain hostable/previewable
     assert.ok(chapters[0].slides[0].drivePreviewUrl?.includes(`${subjectId}-slides-1`));
@@ -420,5 +449,6 @@ test('marks all module PDFs as unhostable with subject-specific official ICAI re
     assert.equal(chapters[0].infographics[0].externalRedirectUrl, null);
   });
 });
+
 
 

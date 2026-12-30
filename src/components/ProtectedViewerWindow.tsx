@@ -29,7 +29,6 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type { ChapterGroup, RevisionArtifact, ViewerWindowInstance } from '../types/archive';
-import { getIcaiStudyMaterialUrl } from '../config/driveConfig';
 import {
   ensureStandaloneAudioBuffered,
   getAudioBufferSnapshot,
@@ -851,10 +850,7 @@ export function ProtectedViewerWindow({
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [railOpen, setRailOpen] = useState(() => standaloneMode || isMaximized || width >= 760);
 
-  const externalModuleUrl =
-    artifact.category === 'module'
-      ? artifact.externalRedirectUrl || getIcaiStudyMaterialUrl(artifact.subjectId)
-      : null;
+  const externalModuleUrl = artifact.externalRedirectUrl || null;
 
   const prevArtifact = useMemo(
     () =>
@@ -1522,10 +1518,7 @@ export function ProtectedViewerWindow({
               {siblingFiles.map((sib) => {
                 const isCurrent = sib.id === artifact.id;
                 const isAudioSibling = sib.category === 'audio';
-                const sibExternalUrl =
-                  sib.category === 'module'
-                    ? sib.externalRedirectUrl || getIcaiStudyMaterialUrl(sib.subjectId)
-                    : null;
+                const sibExternalUrl = sib.externalRedirectUrl || null;
 
                 if (sibExternalUrl) {
                   return (

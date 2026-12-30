@@ -35,7 +35,6 @@ import {
 import {
   DRIVE_CONFIG,
   SUBJECT_MAP,
-  getIcaiStudyMaterialUrl,
   hasPublicDriveConfiguration,
 } from './config/driveConfig';
 import { buildDemoArchives } from './data/seedArchive';
@@ -655,7 +654,7 @@ export default function App() {
   // Multi-window handlers (audio routes to background player; ICAI modules never open in viewer)
   const handleOpenArtifact = useCallback(
     (artifact: RevisionArtifact, chapter: ChapterGroup) => {
-      if (artifact.category === 'module' || artifact.externalRedirectUrl) {
+      if (artifact.externalRedirectUrl) {
         return;
       }
       if (artifact.category === 'audio') {
@@ -713,7 +712,7 @@ export default function App() {
     (windowId: string, nextChapter: ChapterGroup) => {
       const firstVisual =
         nextChapter.allArtifacts.find(
-          (a) => a.category !== 'audio' && a.category !== 'module' && !a.externalRedirectUrl,
+          (a) => a.category !== 'audio' && !a.externalRedirectUrl,
         ) ||
         nextChapter.allArtifacts.find((a) => a.category !== 'audio') ||
         nextChapter.allArtifacts[0];
@@ -788,7 +787,6 @@ export default function App() {
     const fallbackCategory = standaloneParams.category || 'module';
     const fallbackTitle = standaloneParams.title || 'CA Final Revision Artifact';
     const isDriveSource = standaloneParams.source !== 'demo';
-    const isUnhostableModule = fallbackCategory === 'module';
     const fallbackArtifact: RevisionArtifact = {
       id: targetId,
       subjectId: standaloneParams.subjectId,
@@ -807,10 +805,8 @@ export default function App() {
       standards: [],
       folderBreadcrumb: [SUBJECT_MAP[standaloneParams.subjectId]?.name || 'Drive'],
       sizeBytes: null,
-      drivePreviewUrl: isDriveSource && !isUnhostableModule ? buildDrivePreviewUrl(targetId) : null,
-      externalRedirectUrl: isUnhostableModule
-        ? getIcaiStudyMaterialUrl(standaloneParams.subjectId)
-        : null,
+      drivePreviewUrl: isDriveSource ? buildDrivePreviewUrl(targetId) : null,
+      externalRedirectUrl: null,
       source: standaloneParams.source || 'drive_public',
     };
 
@@ -931,7 +927,7 @@ export default function App() {
           onSelectChapterInWindow={(nextChapter) => {
             const first =
               nextChapter.allArtifacts.find(
-                (a) => a.category !== 'audio' && a.category !== 'module' && !a.externalRedirectUrl,
+                (a) => a.category !== 'audio' && !a.externalRedirectUrl,
               ) ||
               nextChapter.allArtifacts.find((a) => a.category !== 'audio') ||
               nextChapter.allArtifacts[0];

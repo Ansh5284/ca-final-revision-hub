@@ -1,4 +1,5 @@
 import { SUBJECT_MAP, getIcaiStudyMaterialUrl } from '../config/driveConfig';
+import { isOfficialModuleFolderPath } from '../utils/driveNormalizer';
 import type {
   ChapterGroup,
   ChapterSectionKind,
@@ -31,7 +32,7 @@ function buildChapter(
       : `sec-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`);
 
   const fullArtifacts: RevisionArtifact[] = artifacts.map((item) => {
-    const isUnhostableModule = item.category === 'module';
+    const isUnhostableModule = isOfficialModuleFolderPath(item.folderBreadcrumb || []);
     return {
       ...item,
       subjectId,

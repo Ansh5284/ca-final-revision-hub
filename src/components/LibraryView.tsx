@@ -22,7 +22,6 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { getIcaiStudyMaterialUrl } from '../config/driveConfig';
 import type {
   ChapterGroup,
   RevisionArtifact,
@@ -159,10 +158,7 @@ function MaterialCard({
   const sizeLabel = formatFileSize(artifact.sizeBytes);
   const isAudio = artifact.category === 'audio';
   const isMedia = isAudio || artifact.category === 'video';
-  const externalModuleUrl =
-    artifact.category === 'module'
-      ? artifact.externalRedirectUrl || getIcaiStudyMaterialUrl(artifact.subjectId)
-      : null;
+  const externalModuleUrl = artifact.externalRedirectUrl || null;
   const durationLabel = artifact.demoContent?.durationLabel;
   const isActive = externalModuleUrl ? false : isAudio ? isPlayingAudio : isOpen;
 

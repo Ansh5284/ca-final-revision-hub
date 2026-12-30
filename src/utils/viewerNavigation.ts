@@ -14,7 +14,7 @@ export function getAdjacentArtifact(
   const pool = artifacts.filter((a) => {
     if (a.id === currentId) return true;
     if (skipAudio && a.category === 'audio') return false;
-    if (skipExternalModules && (a.category === 'module' || Boolean(a.externalRedirectUrl))) {
+    if (skipExternalModules && Boolean(a.externalRedirectUrl)) {
       return false;
     }
     return true;
