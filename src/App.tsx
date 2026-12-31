@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Loader2 } from 'lucide-react';
+import { Loader2, WifiOff } from 'lucide-react';
 import { AccountSecurityModal } from './components/AccountSecurityModal';
 import { AdminSuggestionsDrawer } from './components/AdminSuggestionsDrawer';
 import { BackgroundAudioBar } from './components/BackgroundAudioBar';
@@ -14,6 +14,7 @@ import { LibraryView } from './components/LibraryView';
 import { PopQuizView } from './components/PopQuizView';
 import { PreLandingView } from './components/PreLandingView';
 import { ProtectedViewerWindow } from './components/ProtectedViewerWindow';
+import { PublicInfoPages } from './components/PublicInfoPages';
 import { TopBar, type AppSection } from './components/TopBar';
 import {
   EmailVerificationGate,
@@ -44,6 +45,7 @@ import {
   SEED_DESCRIPTIVE_TESTS,
 } from './data/seedDescriptive';
 import { loadBundledSampleQuiz, SEED_QUIZZES } from './data/seedQuizzes';
+import { deleteAccountAndAllUserData } from './services/accountDeletionService';
 import {
   fetchDriveArchives,
   fetchDriveDescriptiveTests,
@@ -86,6 +88,11 @@ import {
   type TourPageId,
 } from './utils/guidedTour';
 import {
+  buildPublicInfoPageUrl,
+  parsePublicInfoPageParam,
+  type PublicInfoPageId,
+} from './utils/sitePages';
+import {
   bringWindowToFront,
   buildStandaloneViewerUrl,
   openOrFocusWindow,
@@ -114,6 +121,16 @@ export default function App() {
     } catch {
       return true;
     }
+  });
+
+  const [activeInfoPage, setActiveInfoPage] = useState<PublicInfoPageId | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parsePublicInfoPageParam(window.location.search);
+  });
+
+  const [isOffline, setIsOffline] = useState<boolean>(() => {
+    if (typeof navigator === 'undefined') return false;
+    return navigator.onLine === false;
   });
 
   const [activeSection, setActiveSection] = useState<AppSection>('library');
@@ -226,6 +243,7 @@ export default function App() {
   useEffect(() => {
     if (
       standaloneParams ||
+      activeInfoPage !== null ||
       !authReady ||
       !communityUser ||
       !communityUser.emailVerified ||
@@ -256,6 +274,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [
     standaloneParams,
+    activeInfoPage,
     authReady,
     communityUser,
     showPreLanding,
@@ -266,6 +285,55 @@ export default function App() {
     suggestionTarget,
     adminSuggestionsOpen,
   ]);
+
+  // Real browser connectivity awareness (shows a subtle offline banner only when disconnected)
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Support browser back/forward navigation for ?page=privacy|terms|contact links
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveInfoPage(parsePublicInfoPageParam(window.location.search));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const handleOpenInfoPage = useCallback((page: PublicInfoPageId) => {
+    setActiveInfoPage(page);
+    try {
+      const nextUrl = buildPublicInfoPageUrl(page, {
+        pathname: window.location.pathname,
+        search: window.location.search,
+      });
+      window.history.pushState(null, '', nextUrl);
+    } catch {
+      // Ignore history API errors in restricted frames
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleCloseInfoPage = useCallback(() => {
+    setActiveInfoPage(null);
+    try {
+      const nextUrl = buildPublicInfoPageUrl(null, {
+        pathname: window.location.pathname,
+        search: window.location.search,
+      });
+      window.history.replaceState(null, '', nextUrl);
+    } catch {
+      // Ignore history API errors in restricted frames
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   // Dismiss any open tour cleanly if the user leaves or closes that specific screen
   useEffect(() => {
@@ -562,6 +630,32 @@ export default function App() {
     setShowPreLanding(true);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  const handleDeleteAccount = useCallback(
+    async (currentPassword: string) => {
+      if (!communityUser) return;
+      await deleteAccountAndAllUserData({
+        user: communityUser,
+        currentPassword,
+      });
+      setOpenWindows([]);
+      setAudioQueueState((prev) => clearAudioQueue(prev));
+      setSuggestionTarget(null);
+      setAdminSuggestionsOpen(false);
+      setSecurityModalOpen(false);
+      setVaultModalMode(null);
+      setOneTimeRecoveryKey(null);
+      setActiveVaultKey(null);
+      setVaultKeySource(null);
+      setActiveInfoPage(null);
+      pendingSignupPasswordRef.current = null;
+      pendingResetNewPasswordRef.current = null;
+      postUnlockCallbackRef.current = null;
+      setShowPreLanding(true);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [communityUser],
+  );
 
   const syncFromDrive = useCallback(async (accessToken?: string | null) => {
     setIsSyncingDrive(true);
@@ -953,6 +1047,36 @@ export default function App() {
     return { artifact: fallbackArtifact, chapter: fallbackChapter };
   }, [standaloneParams, standaloneOverrideId, archives]);
 
+  // Publicly accessible Privacy Policy, Terms & Disclaimer, and Contact Us & FAQ pages
+  if (activeInfoPage) {
+    return (
+      <PublicInfoPages
+        activePage={activeInfoPage}
+        isSignedIn={Boolean(communityUser && communityUser.emailVerified)}
+        onSelectPage={handleOpenInfoPage}
+        onBack={handleCloseInfoPage}
+        onOpenSecurity={
+          communityUser && communityUser.emailVerified
+            ? () => {
+                handleCloseInfoPage();
+                setShowPreLanding(false);
+                setSecurityModalOpen(true);
+              }
+            : undefined
+        }
+        onOpenFeedback={
+          communityUser && communityUser.emailVerified
+            ? () => {
+                handleCloseInfoPage();
+                setShowPreLanding(false);
+                setActiveSection('feedback');
+              }
+            : undefined
+        }
+      />
+    );
+  }
+
   // Wait for Firebase Auth hydration before rendering gated standalone or previously dismissed views
   if (!authReady && (standaloneParams || !showPreLanding)) {
     return (
@@ -977,6 +1101,7 @@ export default function App() {
         onSignIn={handleEmailSignIn}
         onSignUp={handleEmailSignUp}
         onForgotPassword={handleForgotPassword}
+        onOpenInfoPage={handleOpenInfoPage}
         onClearAuthError={() => setLandingAuthError(null)}
       />
     );
@@ -1088,6 +1213,7 @@ export default function App() {
         onSignIn={handleEmailSignIn}
         onSignUp={handleEmailSignUp}
         onForgotPassword={handleForgotPassword}
+        onOpenInfoPage={handleOpenInfoPage}
         onClearAuthError={() => setLandingAuthError(null)}
       />
     );
@@ -1095,6 +1221,19 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+      {isOffline && (
+        <div
+          role="status"
+          className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs font-medium text-amber-900 flex items-center justify-center gap-2"
+        >
+          <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+          <span>
+            You appear to be offline. Drafts remain saved locally in your browser; reconnect to
+            sync with your encrypted vault or run AI analysis.
+          </span>
+        </div>
+      )}
+
       <TopBar
         activeSection={activeSection}
         activeSubjectName={activeSubject.name}
@@ -1243,13 +1382,34 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => handleOpenInfoPage('privacy')}
+              className="hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenInfoPage('terms')}
+              className="hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              Terms &amp; Disclaimer
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenInfoPage('contact')}
+              className="hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              Contact Us &amp; FAQ
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setShowPreLanding(true);
                 window.scrollTo({ top: 0, behavior: 'auto' });
               }}
               className="hover:text-slate-900 transition-colors cursor-pointer"
             >
-              About &amp; Disclaimer
+              Overview
             </button>
           </div>
         </div>
@@ -1354,7 +1514,7 @@ export default function App() {
         />
       )}
 
-      {/* Account & Encryption Security Modal (Change Password + Remember-Me Device Control) */}
+      {/* Account & Encryption Security Modal (Change Password, Device Control & Account Erasure) */}
       <AccountSecurityModal
         isOpen={securityModalOpen}
         onClose={() => setSecurityModalOpen(false)}
@@ -1365,6 +1525,8 @@ export default function App() {
         onOpenVaultUnlock={() => setVaultModalMode('session_unlock')}
         onForgetDeviceKey={handleForgetDeviceKey}
         onChangePassword={handleChangePassword}
+        onDeleteAccount={handleDeleteAccount}
+        onOpenPrivacyPolicy={() => handleOpenInfoPage('privacy')}
       />
 
       {/* Interactive First-Visit Spotlight Walkthrough Overlay */}

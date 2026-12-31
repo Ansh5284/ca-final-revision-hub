@@ -21,7 +21,12 @@ import {
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
+import { SITE_CONFIG } from '../config/siteConfig';
 import { evaluatePasswordPolicy } from '../utils/passwordPolicy';
+import {
+  validateSignupPolicyConsent,
+  type PublicInfoPageId,
+} from '../utils/sitePages';
 
 export type AuthTabMode = 'signin' | 'signup' | 'forgot';
 
@@ -45,6 +50,7 @@ interface PreLandingViewProps {
     rememberMe: boolean;
   }) => Promise<void>;
   onForgotPassword: (email: string) => Promise<void>;
+  onOpenInfoPage: (page: PublicInfoPageId) => void;
   onClearAuthError?: () => void;
 }
 
@@ -59,6 +65,7 @@ export function PreLandingView({
   onSignIn,
   onSignUp,
   onForgotPassword,
+  onOpenInfoPage,
   onClearAuthError,
 }: PreLandingViewProps) {
   const [authTab, setAuthTab] = useState<AuthTabMode>('signin');
@@ -67,6 +74,7 @@ export function PreLandingView({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(defaultRememberMe);
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [resetSentEmail, setResetSentEmail] = useState<string | null>(null);
@@ -137,6 +145,11 @@ export function PreLandingView({
       setLocalError('Passwords do not match. Please re-enter to confirm.');
       return;
     }
+    const consentError = validateSignupPolicyConsent(acceptedPolicies);
+    if (consentError) {
+      setLocalError(consentError);
+      return;
+    }
 
     await onSignUp({
       displayName: displayName.trim(),
@@ -176,30 +189,52 @@ export function PreLandingView({
                 CA Final Revision Hub
               </p>
               <p className="text-[11px] sm:text-xs text-slate-500 leading-tight truncate">
-                Beta Mode · End-to-End Encrypted Workspace
+                {SITE_CONFIG.shortTagline}
               </p>
             </div>
           </div>
 
-          {isSignedIn ? (
-            <button
-              type="button"
-              onClick={() => onEnterHub('library')}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <nav
+              aria-label="Public site links"
+              className="hidden sm:flex items-center gap-4 text-xs font-semibold text-slate-600 mr-1"
             >
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              <span>Open Revision Hub</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={scrollToAuthCard}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
-            >
-              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Sign In</span>
-            </button>
-          )}
+              <button
+                type="button"
+                onClick={() => onOpenInfoPage('privacy')}
+                className="hover:text-slate-900 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenInfoPage('contact')}
+                className="hover:text-slate-900 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Contact &amp; FAQ
+              </button>
+            </nav>
+
+            {isSignedIn ? (
+              <button
+                type="button"
+                onClick={() => onEnterHub('library')}
+                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+              >
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                <span>Open Revision Hub</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={scrollToAuthCard}
+                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+              >
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sign In</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -211,7 +246,7 @@ export function PreLandingView({
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-mono font-semibold text-[#2563EB]">
-                Welcome · Beta Release (Under Active Testing)
+                CA Final Study Workspace · Free Student Edition
               </p>
               {isSignedIn && (userDisplayName || userEmail) && (
                 <p className="text-xs text-emerald-700 font-medium">
@@ -565,6 +600,43 @@ export function PreLandingView({
                     </label>
                   )}
 
+                  {authTab === 'signup' && (
+                    <label className="flex items-start gap-2.5 pt-0.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={acceptedPolicies}
+                        onChange={(e) => setAcceptedPolicies(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]"
+                      />
+                      <span className="text-xs leading-snug text-slate-600">
+                        I have read and agree to the{' '}
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.preventDefault();
+                            onOpenInfoPage('privacy');
+                          }}
+                          className="font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                        >
+                          Privacy Policy
+                        </button>{' '}
+                        (AES-256 encrypted vault, zero retention after deletion, never used for AI
+                        training) and{' '}
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.preventDefault();
+                            onOpenInfoPage('terms');
+                          }}
+                          className="font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                        >
+                          Terms of Use
+                        </button>
+                        .
+                      </span>
+                    </label>
+                  )}
+
                   {authTab === 'forgot' && (
                     <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] leading-relaxed text-amber-900 space-y-1.5">
                       <p>
@@ -722,28 +794,51 @@ export function PreLandingView({
           <div className="space-y-1">
             <h2 className="text-sm font-bold text-amber-950">Important Disclaimer</h2>
             <p className="text-sm leading-relaxed text-amber-900/90">
-              Official ICAI study modules are copyrighted by ICAI and are{' '}
-              <strong>not hosted on this website</strong>—module links redirect directly to official{' '}
+              Official ICAI study modules and Audit bare standards are copyrighted by ICAI and are{' '}
+              <strong>not hosted on this website</strong>—those links redirect directly to official{' '}
               <span className="font-mono">icai.org</span> pages. This website does not copy or
-              reporoduce ICAI content . Not affiliated with or endorsed by ICAI. All revision
-              slides, infographics, audio overviews, quizzes, and notes hosted here are personal
-              study notes created with the help of AI and may contain occasional errors or
-              omissions. They should <strong>not</strong> be solely relied upon for CA Final exam
-              preparation—please use them strictly for <strong>quick revision purposes</strong>{' '}
-              alongside official ICAI study material.
+              reproduce ICAI content. Not affiliated with or endorsed by ICAI. All revision slides,
+              infographics, audio overviews, quizzes, and notes hosted here are personal study notes
+              created with the help of AI and may contain occasional errors or omissions. They
+              should <strong>not</strong> be solely relied upon for CA Final exam preparation—please
+              use them strictly for <strong>quick revision purposes</strong> alongside official ICAI
+              study material.
             </p>
           </div>
         </section>
       </main>
 
-      {/* Explicit Credit Footer */}
+      {/* Public Footer with Legal & Contact Links */}
       <footer className="border-t border-slate-200 bg-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <p className="font-medium text-slate-700">
-            Co-developed by <span className="font-semibold text-slate-900">Ansh Jain</span> and{' '}
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <p className="font-medium text-slate-700 text-center sm:text-left">
+            {SITE_CONFIG.siteName} · Co-developed by{' '}
+            <span className="font-semibold text-slate-900">{SITE_CONFIG.maintainerName}</span> and{' '}
             <span className="font-semibold text-slate-900">Gemini AI</span>.
           </p>
-          <p>CA Final Revision Hub · View-Only Beta</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 font-medium">
+            <button
+              type="button"
+              onClick={() => onOpenInfoPage('privacy')}
+              className="text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenInfoPage('terms')}
+              className="text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              Terms &amp; Disclaimer
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenInfoPage('contact')}
+              className="text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              Contact Us &amp; FAQ
+            </button>
+          </div>
         </div>
       </footer>
     </div>

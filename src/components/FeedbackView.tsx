@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Lock, Send } from 'lucide-react';
+import { CheckCircle2, Lock, Mail, Send } from 'lucide-react';
 import { SUBJECTS } from '../config/driveConfig';
+import { SITE_CONFIG } from '../config/siteConfig';
 import {
   submitFeedbackToPrivateSheet,
   validateFeedbackInput,
   type FeedbackInput,
 } from '../services/feedbackService';
 import type { FeedbackSubmission } from '../types/archive';
+import { buildContactMailtoHref } from '../utils/sitePages';
 
 const CATEGORIES = [
   'Chapter / Standard Request',
@@ -258,8 +260,28 @@ export function FeedbackView() {
           </div>
         </form>
 
-        {/* Right Side: Privacy Guarantee & Session Receipts */}
+        {/* Right Side: Direct Support Contact & Session Receipts */}
         <aside className="lg:col-span-4 space-y-5">
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+              <Mail className="w-4 h-4 text-[#2563EB] shrink-0" aria-hidden="true" />
+              <span>Need a Direct Reply?</span>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-600">
+              For account support, privacy or data deletion requests, or copyright notices, email
+              the maintainer directly:
+            </p>
+            <a
+              href={buildContactMailtoHref('Support / Inquiry — CA Final Revision Hub')}
+              className="block font-mono text-xs font-semibold text-[#2563EB] hover:underline break-all"
+            >
+              {SITE_CONFIG.supportEmail}
+            </a>
+            <p className="text-[11px] text-slate-500">
+              Typical response window: {SITE_CONFIG.responseWindow}.
+            </p>
+          </div>
+
           {recentSubmissions.length > 0 && (
             <div
               aria-live="polite"

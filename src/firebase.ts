@@ -3,6 +3,7 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  deleteUser,
   EmailAuthProvider,
   getAuth,
   reauthenticateWithCredential,
@@ -185,6 +186,29 @@ export async function changeFirebaseAccountPassword(params: {
     const credential = EmailAuthProvider.credential(params.user.email, params.currentPassword);
     await reauthenticateWithCredential(params.user, credential);
     await updatePassword(params.user, params.newPassword);
+  } catch (err) {
+    throw new Error(mapFirebaseAuthError(err));
+  }
+}
+
+export async function reauthenticateWithCurrentPassword(
+  user: User,
+  currentPassword: string,
+): Promise<void> {
+  if (!user.email) {
+    throw new Error('Account email is missing.');
+  }
+  try {
+    const credential = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, credential);
+  } catch (err) {
+    throw new Error(mapFirebaseAuthError(err));
+  }
+}
+
+export async function deleteFirebaseAuthAccount(user: User): Promise<void> {
+  try {
+    await deleteUser(user);
   } catch (err) {
     throw new Error(mapFirebaseAuthError(err));
   }
