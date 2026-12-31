@@ -934,7 +934,7 @@ export function ProtectedViewerWindow({
           e.stopPropagation();
           onSelectArtifactInWindow(nextArtifact);
           return;
-        }
+        }      
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
@@ -1128,6 +1128,7 @@ export function ProtectedViewerWindow({
       {/* Draggable Title Bar */}
       <div
         data-testid="window-drag-handle"
+        data-tour={isFocused ? 'viewer-header' : undefined}
         onPointerDown={handleTitlePointerDown}
         onDoubleClick={() => {
           if (!standaloneMode && !isMobileViewport) onToggleMaximize();
@@ -1169,12 +1170,16 @@ export function ProtectedViewerWindow({
         </div>
 
         {/* Window Controls */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div
+          data-tour={isFocused ? 'viewer-window-actions' : undefined}
+          className="flex items-center gap-1.5 shrink-0"
+        >
           {/* Quick Previous / Next Artifact Switcher (also bound to Left / Right arrow keys) */}
           {(prevArtifact || nextArtifact) && (
             <div
               role="group"
               aria-label="Switch chapter artifacts"
+              data-tour={isFocused ? 'viewer-prev-next' : undefined}
               className="inline-flex items-center border border-slate-200 rounded-lg bg-slate-50"
             >
               <button
@@ -1236,6 +1241,7 @@ export function ProtectedViewerWindow({
           {hasCompanionRail && (
             <button
               type="button"
+              data-tour={isFocused ? 'viewer-rail-toggle' : undefined}
               onClick={() => setRailOpen((o) => !o)}
               aria-label={railOpen ? 'Hide chapter files sidebar' : 'Show chapter files sidebar'}
               title="Chapter & companion files"
@@ -1337,6 +1343,7 @@ export function ProtectedViewerWindow({
 
         <div
           ref={bodyScrollRef}
+          data-tour={isFocused ? 'viewer-body' : undefined}
           className="flex-1 min-h-0 overflow-auto relative bg-slate-100 p-3 sm:p-5"
         >
           {externalModuleUrl ? (
@@ -1473,6 +1480,7 @@ export function ProtectedViewerWindow({
         {hasCompanionRail && railOpen && (
           <aside
             aria-label="Related files in this chapter"
+            data-tour={isFocused ? 'viewer-rail' : undefined}
             className="w-full lg:w-68 border-t lg:border-t-0 lg:border-l border-slate-200 bg-white p-3.5 overflow-y-auto shrink-0 space-y-3 max-h-56 lg:max-h-none"
           >
             <div className="space-y-1.5">

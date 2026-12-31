@@ -451,6 +451,7 @@ export function DoubtCommunityView({
               </div>
               <button
                 type="button"
+                data-tour="doubts-ask-btn"
                 onClick={handleOpenAskModal}
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors cursor-pointer"
               >
@@ -505,7 +506,10 @@ export function DoubtCommunityView({
       )}
 
       {/* Filter & Search Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+      <div
+        data-tour="doubts-filters"
+        className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"
+      >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Subject Filter Tabs */}
           <div
@@ -549,7 +553,10 @@ export function DoubtCommunityView({
 
           {/* Status Filter + Inline Doubt Search */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <div className="inline-flex self-start sm:self-auto rounded-xl border border-slate-200 bg-slate-50 p-1 shrink-0">
+            <div
+              data-tour="doubts-status-filter"
+              className="inline-flex self-start sm:self-auto rounded-xl border border-slate-200 bg-slate-50 p-1 shrink-0"
+            >
               {(['all', 'open', 'resolved'] as const).map((st) => (
                 <button
                   key={st}
@@ -603,7 +610,10 @@ export function DoubtCommunityView({
           Loading community doubts...
         </div>
       ) : filteredDoubts.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center space-y-3">
+        <div
+          data-tour="doubts-workspace"
+          className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center space-y-3"
+        >
           <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mx-auto">
             <MessageSquare className="w-6 h-6" aria-hidden="true" />
           </div>
@@ -652,7 +662,7 @@ export function DoubtCommunityView({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div data-tour="doubts-workspace" className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Column: Doubt Feed */}
           <div className="lg:col-span-5 space-y-2.5">
             {filteredDoubts.map((doubt) => {

@@ -86,6 +86,7 @@ interface PopQuizViewProps {
   authReady: boolean;
   onSignInCommunity: () => Promise<void>;
   onSignOutCommunity: () => Promise<void>;
+  onQuizRunnerActiveChange?: (active: boolean) => void;
 }
 
 type BuilderTab = 'calendar' | 'chapter' | 'random' | 'admin_reviews';
@@ -97,6 +98,7 @@ export function PopQuizView({
   authReady,
   onSignInCommunity,
   onSignOutCommunity,
+  onQuizRunnerActiveChange,
 }: PopQuizViewProps) {
   const [selectedSubjectId, setSelectedSubjectId] = useState<SubjectId>(defaultSubjectId);
   const [builderTab, setBuilderTab] = useState<BuilderTab>('calendar');
@@ -145,6 +147,11 @@ export function PopQuizView({
   // Active quiz runner state
   const [activeQuiz, setActiveQuiz] = useState<McqQuiz | null>(null);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+
+  useEffect(() => {
+    onQuizRunnerActiveChange?.(Boolean(activeQuiz));
+    return () => onQuizRunnerActiveChange?.(false);
+  }, [activeQuiz, onQuizRunnerActiveChange]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [result, setResult] = useState<QuizEvaluationResult | null>(null);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
@@ -776,7 +783,10 @@ export function PopQuizView({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Header Banner */}
-      <header className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <header
+        data-tour="quiz-header"
+        className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
         <div className="space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -970,7 +980,10 @@ export function PopQuizView({
         /* Signed-In Quiz Selector & Builders */
         <div className="space-y-6">
           {/* Mode Segmented Control */}
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl">
+          <div
+            data-tour="quiz-mode-tabs"
+            className="inline-flex flex-wrap items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl"
+          >
             {(
               [
                 { id: 'calendar' as const, label: 'Date-Wise Calendar', icon: Calendar },
@@ -992,10 +1005,19 @@ export function PopQuizView({
             ).map((tab) => {
               const Icon = tab.icon;
               const active = builderTab === tab.id;
+              const tabTourId =
+                tab.id === 'chapter'
+                  ? 'quiz-tab-chapter'
+                  : tab.id === 'random'
+                    ? 'quiz-tab-random'
+                    : tab.id === 'admin_reviews'
+                      ? 'quiz-tab-admin-reviews'
+                      : undefined;
               return (
                 <button
                   key={tab.id}
                   type="button"
+                  data-tour={tabTourId}
                   onClick={() => setBuilderTab(tab.id)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     active
@@ -1040,7 +1062,7 @@ export function PopQuizView({
               {/* MODE 1: DATE-WISE CALENDAR */}
               {builderTab === 'calendar' && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                  <div className="lg:col-span-5">
+                  <div data-tour="quiz-calendar" className="lg:col-span-5">
                     <QuizCalendarWidget
                       year={calMonth.year}
                       monthIndex={calMonth.monthIndex}
@@ -1052,7 +1074,7 @@ export function PopQuizView({
                     />
                   </div>
 
-                  <div className="lg:col-span-7 space-y-4">
+                  <div data-tour="quiz-date-panel" className="lg:col-span-7 space-y-4">
                     <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
                       <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-slate-100">
                         <div>

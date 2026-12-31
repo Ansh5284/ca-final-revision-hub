@@ -9,6 +9,7 @@ import { DescriptiveLabView } from './components/DescriptiveLabView';
 import { DoubtCommunityView } from './components/DoubtCommunityView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeedbackView } from './components/FeedbackView';
+import { GuidedTourOverlay } from './components/GuidedTourOverlay';
 import { LibraryView } from './components/LibraryView';
 import { PopQuizView } from './components/PopQuizView';
 import { PreLandingView } from './components/PreLandingView';
@@ -78,6 +79,12 @@ import {
 } from './utils/audioQueue';
 import { buildDrivePreviewUrl } from './utils/driveNormalizer';
 import { forgetDeviceVaultKeyOnly } from './utils/vaultKeyStore';
+import {
+  markTourPageCompleted,
+  readCompletedTourPages,
+  resolveActiveTourContext,
+  type TourPageId,
+} from './utils/guidedTour';
 import {
   bringWindowToFront,
   buildStandaloneViewerUrl,
@@ -151,6 +158,14 @@ export default function App() {
   >(null);
   const [securityModalOpen, setSecurityModalOpen] = useState(false);
 
+  // First-visit interactive guided walkthrough state (context-aware per screen, persisted per user)
+  const [activeTourPage, setActiveTourPage] = useState<TourPageId | null>(null);
+  const [activeTourStepId, setActiveTourStepId] = useState<string | null>(null);
+  const [quizRunnerActive, setQuizRunnerActive] = useState(false);
+  const [descriptiveInStudio, setDescriptiveInStudio] = useState(false);
+  const [descriptiveCalcOpen, setDescriptiveCalcOpen] = useState(false);
+  const [descriptiveBatchOpen, setDescriptiveBatchOpen] = useState(false);
+
   // Ephemeral in-memory-only refs (never persisted to storage) for smooth signup/recovery flows
   const pendingSignupPasswordRef = useRef<{ password: string; rememberMe: boolean } | null>(null);
   const pendingResetNewPasswordRef = useRef<string | null>(null);
@@ -159,6 +174,109 @@ export default function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAdmin = useMemo(() => isAdminUser(communityUser), [communityUser]);
+
+  const hasVisibleViewerWindow = useMemo(
+    () => openWindows.some((w) => !w.isMinimized),
+    [openWindows],
+  );
+
+  const currentTourPageId: TourPageId | null = useMemo(
+    () =>
+      resolveActiveTourContext({
+        activeSection,
+        hasVisibleViewerWindow,
+        quizRunnerActive,
+        descriptiveInStudio,
+        descriptiveCalcOpen,
+        descriptiveBatchOpen,
+      }),
+    [
+      activeSection,
+      hasVisibleViewerWindow,
+      quizRunnerActive,
+      descriptiveInStudio,
+      descriptiveCalcOpen,
+      descriptiveBatchOpen,
+    ],
+  );
+
+  const handleCompleteOrSkipTour = useCallback(
+    (pageId: TourPageId) => {
+      markTourPageCompleted(
+        typeof window !== 'undefined' ? window.localStorage : null,
+        communityUser?.uid,
+        pageId,
+      );
+      setActiveTourPage(null);
+      setActiveTourStepId(null);
+    },
+    [communityUser?.uid],
+  );
+
+  const handleStartCurrentPageTour = useCallback(() => {
+    if (!currentTourPageId) return;
+    setActiveTourPage(currentTourPageId);
+  }, [currentTourPageId]);
+
+  const handleTourStepChange = useCallback((_pageId: TourPageId | null, stepId: string | null) => {
+    setActiveTourStepId(stepId);
+  }, []);
+
+  // Auto-launch each contextual walkthrough once the first time the user opens that specific screen
+  useEffect(() => {
+    if (
+      standaloneParams ||
+      !authReady ||
+      !communityUser ||
+      !communityUser.emailVerified ||
+      showPreLanding ||
+      !currentTourPageId
+    ) {
+      return;
+    }
+    if (
+      securityModalOpen ||
+      vaultModalMode !== null ||
+      Boolean(oneTimeRecoveryKey) ||
+      Boolean(suggestionTarget) ||
+      adminSuggestionsOpen
+    ) {
+      return;
+    }
+
+    const seen = readCompletedTourPages(
+      typeof window !== 'undefined' ? window.localStorage : null,
+      communityUser.uid,
+    );
+    if (seen.has(currentTourPageId)) return;
+
+    const timer = window.setTimeout(() => {
+      setActiveTourPage((prev) => prev || currentTourPageId);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [
+    standaloneParams,
+    authReady,
+    communityUser,
+    showPreLanding,
+    currentTourPageId,
+    securityModalOpen,
+    vaultModalMode,
+    oneTimeRecoveryKey,
+    suggestionTarget,
+    adminSuggestionsOpen,
+  ]);
+
+  // Dismiss any open tour cleanly if the user leaves or closes that specific screen
+  useEffect(() => {
+    setActiveTourPage((prev) => {
+      if (prev && prev !== currentTourPageId) {
+        setActiveTourStepId(null);
+        return null;
+      }
+      return prev;
+    });
+  }, [currentTourPageId]);
 
   const handleDismissPreLanding = useCallback((targetSection: AppSection = 'library') => {
     try {
@@ -986,6 +1104,7 @@ export default function App() {
         searchInputRef={searchInputRef}
         userDisplayName={communityUser.displayName || communityUser.email}
         vaultUnlocked={Boolean(activeVaultKey)}
+        onStartTour={handleStartCurrentPageTour}
         onOpenSecurity={() => setSecurityModalOpen(true)}
         onSignOut={() => void handleSignOutApp()}
       />
@@ -1041,6 +1160,7 @@ export default function App() {
                 setShowPreLanding(true);
               }}
               onSignOutCommunity={handleSignOutApp}
+              onQuizRunnerActiveChange={setQuizRunnerActive}
             />
           )}
 
@@ -1052,6 +1172,13 @@ export default function App() {
               authReady={authReady}
               activeVaultKey={activeVaultKey}
               onRequestUnlockVault={handleRequestUnlockVault}
+              onStudioActiveChange={setDescriptiveInStudio}
+              onCalculatorOpenChange={setDescriptiveCalcOpen}
+              onBatchModalOpenChange={setDescriptiveBatchOpen}
+              activeTourStepId={activeTourStepId}
+              onStartStudioTour={() => setActiveTourPage('descriptive_studio')}
+              onStartCalculatorTour={() => setActiveTourPage('descriptive_calculator')}
+              onStartBatchTour={() => setActiveTourPage('descriptive_batch')}
             />
           )}
 
@@ -1238,6 +1365,14 @@ export default function App() {
         onOpenVaultUnlock={() => setVaultModalMode('session_unlock')}
         onForgetDeviceKey={handleForgetDeviceKey}
         onChangePassword={handleChangePassword}
+      />
+
+      {/* Interactive First-Visit Spotlight Walkthrough Overlay */}
+      <GuidedTourOverlay
+        pageId={activeTourPage}
+        onComplete={handleCompleteOrSkipTour}
+        onSkip={handleCompleteOrSkipTour}
+        onStepChange={handleTourStepChange}
       />
     </div>
   );

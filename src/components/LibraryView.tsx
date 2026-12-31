@@ -142,6 +142,7 @@ interface MaterialCardProps {
   isPlayingAudio?: boolean;
   isQueuedAudio?: boolean;
   variant?: 'default' | 'related';
+  tourId?: string;
 }
 
 function MaterialCard({
@@ -153,6 +154,7 @@ function MaterialCard({
   isPlayingAudio = false,
   isQueuedAudio = false,
   variant = 'default',
+  tourId,
 }: MaterialCardProps) {
   const visual = getCategoryVisualStyle(artifact.category);
   const sizeLabel = formatFileSize(artifact.sizeBytes);
@@ -174,6 +176,7 @@ function MaterialCard({
 
   return (
     <div
+      data-tour={tourId}
       className={`bg-white border rounded-2xl p-4 flex flex-col justify-between gap-4 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm ${
         isActive
           ? 'border-[#2563EB] ring-1 ring-[#2563EB]/20'
@@ -481,6 +484,7 @@ export function LibraryView({
           <div
             role="tablist"
             aria-label="CA Final Subjects"
+            data-tour="library-subjects"
             className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 -mx-1 px-1"
           >
             {archives.map((archive) => {
@@ -847,6 +851,7 @@ export function LibraryView({
                 <div
                   role="group"
                   aria-label="Filter materials by type"
+                  data-tour="library-filters"
                   className="flex flex-wrap items-center gap-2"
                 >
                   {filterButtons.map((btn) => {
@@ -913,7 +918,26 @@ export function LibraryView({
                 </div>
               ) : (
                 <div className="space-y-10">
-                  {visibleChapters.map(({ chapter, filteredArtifacts }) => {
+                  {(() => {
+                    let assignedFirstCard = false;
+                    let assignedAudioCard = false;
+                    const getCardTourId = (artifact: RevisionArtifact): string | undefined => {
+                      if (artifact.category === 'audio' && !assignedAudioCard) {
+                        assignedAudioCard = true;
+                        return 'library-audio-card';
+                      }
+                      if (
+                        !assignedFirstCard &&
+                        artifact.category !== 'audio' &&
+                        !artifact.externalRedirectUrl
+                      ) {
+                        assignedFirstCard = true;
+                        return 'library-first-card';
+                      }
+                      return undefined;
+                    };
+
+                    return visibleChapters.map(({ chapter, filteredArtifacts }, chapterIdx) => {
                     const modGroup = filteredArtifacts.filter(
                       (a) => a.category === 'module' || a.category === 'suggested_answers',
                     );
@@ -1019,6 +1043,7 @@ export function LibraryView({
 
                           <button
                             type="button"
+                            data-tour={chapterIdx === 0 ? 'library-suggest-btn' : undefined}
                             onClick={() => onSuggestChapter(chapter, activeArchive.meta.name)}
                             aria-label={`Submit private suggestion for ${chapter.title}`}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:text-[#2563EB] hover:border-blue-200 hover:bg-[#EFF6FF]/60 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
@@ -1030,7 +1055,10 @@ export function LibraryView({
 
                         {/* Material Grid: unified 3-column grid for compact chapters, sub-grouped headers for large chapters */}
                         {subGroups.length <= 1 || filteredArtifacts.length <= 6 ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                          <div
+                            data-tour={chapterIdx === 0 ? 'library-cards-grid' : undefined}
+                            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"
+                          >
                             {filteredArtifacts.map((artifact) => (
                               <MaterialCard
                                 key={artifact.id}
@@ -1041,11 +1069,15 @@ export function LibraryView({
                                 isOpen={openArtifactIds.has(artifact.id)}
                                 isPlayingAudio={activeAudioId === artifact.id}
                                 isQueuedAudio={queuedAudioIds.has(artifact.id)}
+                                tourId={getCardTourId(artifact)}
                               />
                             ))}
                           </div>
                         ) : (
-                          <div className="space-y-5">
+                          <div
+                            data-tour={chapterIdx === 0 ? 'library-cards-grid' : undefined}
+                            className="space-y-5"
+                          >
                             {subGroups.map((sg) => {
                               const SubIcon = sg.icon;
                               return (
@@ -1070,6 +1102,7 @@ export function LibraryView({
                                         isOpen={openArtifactIds.has(artifact.id)}
                                         isPlayingAudio={activeAudioId === artifact.id}
                                         isQueuedAudio={queuedAudioIds.has(artifact.id)}
+                                        tourId={getCardTourId(artifact)}
                                       />
                                     ))}
                                   </div>
@@ -1080,7 +1113,8 @@ export function LibraryView({
                         )}
                       </section>
                     );
-                  })}
+                  });
+                  })()}
                 </div>
               )}
             </div>

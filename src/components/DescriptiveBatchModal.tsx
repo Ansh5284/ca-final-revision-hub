@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
@@ -7,6 +7,7 @@ import {
   FileStack,
   FileText,
   FileUp,
+  HelpCircle,
   Layers,
   Loader2,
   Lock,
@@ -84,6 +85,8 @@ interface DescriptiveBatchModalProps {
   }) => void;
   onVaultUpdated: () => Promise<void>;
   onJumpToQuestionReport: (questionId: string) => void;
+  activeTourStepId?: string | null;
+  onStartBatchTour?: () => void;
 }
 
 type BatchModalTab = 'combined' | 'questionwise';
@@ -115,8 +118,20 @@ export const DescriptiveBatchModal: React.FC<DescriptiveBatchModalProps> = ({
   onBatchResultsApplied,
   onVaultUpdated,
   onJumpToQuestionReport,
+  activeTourStepId = null,
+  onStartBatchTour,
 }) => {
   const [activeTab, setActiveTab] = useState<BatchModalTab>(initialTab);
+
+  // Sync active tab smoothly while the Batch AI walkthrough explains Combined PDF vs Question-Wise PDFs
+  useEffect(() => {
+    if (!isOpen || !activeTourStepId) return;
+    if (activeTourStepId === 'batch-combined-pdf') {
+      setActiveTab('combined');
+    } else if (activeTourStepId === 'batch-questionwise-pdf') {
+      setActiveTab('questionwise');
+    }
+  }, [isOpen, activeTourStepId]);
 
   React.useEffect(() => {
     if (isOpen) {
@@ -942,7 +957,10 @@ export const DescriptiveBatchModal: React.FC<DescriptiveBatchModalProps> = ({
       aria-modal="true"
       aria-label="Batch Analyze Paper & Smart PDF Split"
     >
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div
+        data-tour="batch-modal"
+        className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
           <div>
@@ -958,21 +976,39 @@ export const DescriptiveBatchModal: React.FC<DescriptiveBatchModalProps> = ({
               own Question ID.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={Boolean(busyMessage)}
-            aria-label="Close batch modal"
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer disabled:opacity-40"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {onStartBatchTour && (
+              <button
+                type="button"
+                onClick={onStartBatchTour}
+                disabled={Boolean(busyMessage)}
+                aria-label="Replay batch analysis tour"
+                title="Batch analysis walkthrough"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer disabled:opacity-40"
+              >
+                <HelpCircle className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={Boolean(busyMessage)}
+              aria-label="Close batch modal"
+              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer disabled:opacity-40"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Mode Tabs */}
-        <div className="px-5 pt-3 pb-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2 shrink-0">
+        <div
+          data-tour="batch-mode-tabs"
+          className="px-5 pt-3 pb-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2 shrink-0"
+        >
           <button
             type="button"
+            data-tour="batch-tab-combined"
             disabled={Boolean(busyMessage)}
             onClick={() => {
               setActiveTab('combined');
@@ -990,6 +1026,7 @@ export const DescriptiveBatchModal: React.FC<DescriptiveBatchModalProps> = ({
           </button>
           <button
             type="button"
+            data-tour="batch-tab-questionwise"
             disabled={Boolean(busyMessage)}
             onClick={() => {
               setActiveTab('questionwise');
@@ -1108,7 +1145,7 @@ export const DescriptiveBatchModal: React.FC<DescriptiveBatchModalProps> = ({
 
           {/* TAB 1: SINGLE COMBINED PDF */}
           {activeTab === 'combined' && (
-            <div className="space-y-4">
+            <div data-tour="batch-combined-panel" className="space-y-4">
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900">
@@ -1243,7 +1280,7 @@ export const DescriptiveBatchModal: React.FC<DescriptiveBatchModalProps> = ({
 
           {/* TAB 2: QUESTION-WISE ANSWERS -> MERGE & BATCH */}
           {activeTab === 'questionwise' && (
-            <div className="space-y-4">
+            <div data-tour="batch-questionwise-panel" className="space-y-4">
               <input
                 ref={inlinePdfInputRef}
                 type="file"
@@ -1342,7 +1379,10 @@ export const DescriptiveBatchModal: React.FC<DescriptiveBatchModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div
+          data-tour="batch-footer-actions"
+          className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0"
+        >
           <button
             type="button"
             onClick={onClose}

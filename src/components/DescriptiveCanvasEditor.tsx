@@ -354,7 +354,8 @@ export const DescriptiveCanvasEditor: React.FC<DescriptiveCanvasEditorProps> = (
 
           <span className="w-px h-4 bg-slate-300 mx-1" aria-hidden="true" />
 
-          {/* R x C Table Creator (Ctrl+T) */}
+          {/* R x C Table Creator (Ctrl+T) + Hand-Draw Table Box */}
+          <div data-tour="desc-studio-table" className="inline-flex items-center gap-1">
           <div className="relative">
             <button
               type="button"
@@ -459,6 +460,7 @@ export const DescriptiveCanvasEditor: React.FC<DescriptiveCanvasEditorProps> = (
             <SquareDashedMousePointer className="w-3.5 h-3.5" />
             {drawBoxMode ? 'Drag on Sheet to Draw Box' : 'Draw Table (Ctrl+Drag)'}
           </button>
+          </div>
         </div>
 
         {/* Right Side: Markdown Toggle + Word Count + Manual Save */}
@@ -522,6 +524,7 @@ export const DescriptiveCanvasEditor: React.FC<DescriptiveCanvasEditorProps> = (
       ) : (
         <div
           ref={sheetRef}
+          data-tour="desc-studio-canvas"
           onPointerDown={handleSheetPointerDown}
           className={`relative px-5 sm:px-8 py-6 bg-white ${
             isFullScreen ? 'min-h-[calc(100vh-260px)]' : 'min-h-[440px]'

@@ -13,6 +13,7 @@ import {
   Columns2,
   FileText,
   FileUp,
+  HelpCircle,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -117,6 +118,13 @@ interface DescriptiveLabViewProps {
   authReady: boolean;
   activeVaultKey: CryptoKey | null;
   onRequestUnlockVault: (onUnlocked?: (key: CryptoKey) => void) => void;
+  onStudioActiveChange?: (isStudioActive: boolean) => void;
+  onCalculatorOpenChange?: (isOpen: boolean) => void;
+  onBatchModalOpenChange?: (isOpen: boolean) => void;
+  activeTourStepId?: string | null;
+  onStartStudioTour?: () => void;
+  onStartCalculatorTour?: () => void;
+  onStartBatchTour?: () => void;
 }
 
 type HubMode = 'date' | 'standard' | 'random' | 'custom';
@@ -128,6 +136,13 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
   authReady,
   activeVaultKey,
   onRequestUnlockVault,
+  onStudioActiveChange,
+  onCalculatorOpenChange,
+  onBatchModalOpenChange,
+  activeTourStepId = null,
+  onStartStudioTour,
+  onStartCalculatorTour,
+  onStartBatchTour,
 }) => {
   // Hub Discovery State (Pop-Quiz-style Calendar + Chapter/Standard + Random + Status Filters)
   const [selectedSubjectId, setSelectedSubjectId] = useState<SubjectId>(defaultSubjectId);
@@ -1373,6 +1388,24 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     ],
   );
 
+  const isStudioActive = Boolean(activePaper && activeQuestion);
+  useEffect(() => {
+    onStudioActiveChange?.(isStudioActive);
+    return () => onStudioActiveChange?.(false);
+  }, [isStudioActive, onStudioActiveChange]);
+
+  const isCalculatorVisible = Boolean(isStudioActive && calcOpen);
+  useEffect(() => {
+    onCalculatorOpenChange?.(isCalculatorVisible);
+    return () => onCalculatorOpenChange?.(false);
+  }, [isCalculatorVisible, onCalculatorOpenChange]);
+
+  const isBatchModalVisible = Boolean(isStudioActive && batchModalOpen);
+  useEffect(() => {
+    onBatchModalOpenChange?.(isBatchModalVisible);
+    return () => onBatchModalOpenChange?.(false);
+  }, [isBatchModalVisible, onBatchModalOpenChange]);
+
   // =========================================================================
   // VIEW 1: DESCRIPTIVE DASHBOARD (Pop-Quiz-Style Calendar, Chapter/Standard, Random, Custom)
   // =========================================================================
@@ -1396,7 +1429,10 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     return (
       <div className="max-w-7xl mx-auto px-2 sm:px-4 py-2 sm:py-4 space-y-6">
         {/* Header Banner (matching Pop Quiz dashboard aesthetic) */}
-        <header className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <header
+          data-tour="desc-header"
+          className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+        >
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -1442,6 +1478,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             )}
             <button
               type="button"
+              data-tour="desc-vault-btn"
               onClick={() => {
                 setDrawerInitialTab('vault');
                 setDrawerOpen(true);
@@ -1510,7 +1547,10 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
 
         {/* Mode Segmented Control + Inline Search */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl self-start">
+          <div
+            data-tour="desc-mode-tabs"
+            className="inline-flex flex-wrap items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl self-start"
+          >
             {(
               [
                 { id: 'date', label: 'Date-Wise Calendar', icon: Calendar },
@@ -1613,7 +1653,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         {/* MODE 1: DATE-WISE CALENDAR (Pop Quiz 5/7 Split Layout)           */}
         {/* =============================================================== */}
         {hubMode === 'date' && (
-          <div className="space-y-4">
+          <div data-tour="desc-calendar-workspace" className="space-y-4">
             {searchQuery.trim() ? (
               (() => {
                 const searchCounts = countQuestionsByStatus(searchedSubParts, questionStatusMap);
@@ -2557,7 +2597,10 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
     <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 py-3 space-y-3">
       {/* Slim Mode Switcher (Canvas vs PDF vs Handwritten Images) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+        <div
+          data-tour="desc-studio-modes"
+          className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg"
+        >
           {(
             [
               { id: 'typed', shortLabel: 'Canvas', fullLabel: 'Write & Draw Canvas', icon: PenLine },
@@ -2788,6 +2831,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            data-tour="desc-studio-save"
             disabled={isSavingVault || !communityUser}
             onClick={handleRequestEncryptedSave}
             className="px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 hover:border-emerald-500 text-slate-800 rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
@@ -2803,6 +2847,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
           {activePaper.questions.length > 1 && (
             <button
               type="button"
+              data-tour="desc-studio-batch"
               disabled={!communityUser}
               onClick={() => {
                 setBatchModalInitialTab('combined');
@@ -2818,6 +2863,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
 
         <button
           type="button"
+          data-tour="desc-studio-ai"
           disabled={isAnalyzing || isRestoringVaultFiles || !communityUser}
           onClick={() => void handleRunAiAnalysis()}
           className="px-5 py-2.5 text-xs font-semibold bg-sky-600 hover:bg-sky-700 disabled:opacity-45 text-white rounded-lg inline-flex items-center gap-2 shadow-xs cursor-pointer"
@@ -2998,6 +3044,7 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
 
           <button
             type="button"
+            data-tour="desc-studio-calc"
             onClick={() => setCalcOpen((o) => !o)}
             className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
               calcOpen
@@ -3024,6 +3071,18 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
             >
               <Layers className="w-3.5 h-3.5 text-sky-600" />
               <span className="hidden sm:inline">Batch Paper</span>
+            </button>
+          )}
+
+          {onStartStudioTour && (
+            <button
+              type="button"
+              onClick={onStartStudioTour}
+              aria-label="Start Studio tour"
+              title="Quick tour of Studio tools (Calculator, Tables, PDF/Photos, Vault, Batch AI)"
+              className="p-1.5 text-slate-600 bg-slate-100 hover:bg-blue-50 hover:text-[#2563EB] rounded-lg transition-colors cursor-pointer"
+            >
+              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
 
@@ -3116,6 +3175,8 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         onDeleteVariable={(id) => setSavedVars((prev) => prev.filter((v) => v.id !== id))}
         onInsertValue={(text) => canvasEditorRef.current?.insertValue(text)}
         onInsertScheduleTable={(rows) => canvasEditorRef.current?.insertMatrixTable(rows)}
+        activeTourStepId={activeTourStepId}
+        onStartCalculatorTour={onStartCalculatorTour}
       />
 
       {/* SLIDE-OVER CA CRAFT REPORT & ENCRYPTED VAULT DRAWER */}
@@ -3149,6 +3210,8 @@ export const DescriptiveLabView: React.FC<DescriptiveLabViewProps> = ({
         initialTab={batchModalInitialTab}
         onClose={() => setBatchModalOpen(false)}
         paper={activePaper}
+        activeTourStepId={activeTourStepId}
+        onStartBatchTour={onStartBatchTour}
         communityUser={communityUser}
         activeVaultKey={activeVaultKey}
         onRequestUnlockVault={onRequestUnlockVault}

@@ -5,6 +5,7 @@ import {
   CornerDownLeft,
   Delete,
   GripHorizontal,
+  HelpCircle,
   Minimize2,
   Maximize2,
   Percent,
@@ -33,6 +34,8 @@ interface FloatingCalculatorWidgetProps {
   onDeleteVariable: (id: string) => void;
   onInsertValue: (text: string) => void;
   onInsertScheduleTable: (rows: string[][]) => void;
+  activeTourStepId?: string | null;
+  onStartCalculatorTour?: () => void;
 }
 
 type CalcTab = 'calc' | 'formulae' | 'vars';
@@ -85,6 +88,8 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
   onDeleteVariable,
   onInsertValue,
   onInsertScheduleTable,
+  activeTourStepId = null,
+  onStartCalculatorTour,
 }) => {
   const [activeTab, setActiveTab] = useState<CalcTab>('calc');
   const [minimized, setMinimized] = useState(false);
@@ -117,6 +122,15 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
   const [saveVarName, setSaveVarName] = useState('');
   const [saveVarUnit, setSaveVarUnit] = useState('₹ lakhs');
   const [savePendingVal, setSavePendingVal] = useState<{ val: number; note: string } | null>(null);
+  const tourSnapshotRef = useRef<{
+    activeTab: CalcTab;
+    expression: string;
+    resultValue: number | null;
+    savePromptOpen: boolean;
+    saveVarName: string;
+    saveVarUnit: string;
+    savePendingVal: { val: number; note: string } | null;
+  } | null>(null);
 
   // Financial formulae state
   const [formulaMode, setFormulaMode] = useState<FormulaMode>('PVAF');
@@ -369,6 +383,74 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
     setSaveVarName('');
   };
 
+  // Drive live non-destructive sample calculation & tab previews during the Calculator tour
+  useEffect(() => {
+    const isCalcTour = Boolean(isOpen && activeTourStepId && activeTourStepId.startsWith('calc-'));
+
+    if (!isCalcTour) {
+      const snap = tourSnapshotRef.current;
+      if (snap) {
+        tourSnapshotRef.current = null;
+        setActiveTab(snap.activeTab);
+        setExpression(snap.expression);
+        setResultValue(snap.resultValue);
+        setSavePromptOpen(snap.savePromptOpen);
+        setSaveVarName(snap.saveVarName);
+        setSaveVarUnit(snap.saveVarUnit);
+        setSavePendingVal(snap.savePendingVal);
+      }
+      return;
+    }
+
+    if (!tourSnapshotRef.current) {
+      tourSnapshotRef.current = {
+        activeTab,
+        expression,
+        resultValue,
+        savePromptOpen,
+        saveVarName,
+        saveVarUnit,
+        savePendingVal,
+      };
+    }
+
+    setMinimized(false);
+    setCalcError(null);
+
+    const hasUserWork = Boolean(tourSnapshotRef.current.expression.trim());
+    const demoExpr = hasUserWork ? tourSnapshotRef.current.expression : '125000 * 0.12';
+    const demoResult =
+      hasUserWork && tourSnapshotRef.current.resultValue !== null
+        ? tourSnapshotRef.current.resultValue
+        : 15000;
+
+    if (activeTourStepId === 'calc-live-demo' || activeTourStepId === 'calc-insert-result') {
+      setActiveTab('calc');
+      setExpression(demoExpr);
+      setResultValue(demoResult);
+      setSavePromptOpen(false);
+      setSavePendingVal(null);
+    } else if (activeTourStepId === 'calc-save-var') {
+      setActiveTab('calc');
+      setExpression(demoExpr);
+      setResultValue(demoResult);
+      setSavePendingVal({ val: demoResult, note: demoExpr });
+      setSaveVarName('Lease_Int');
+      setSaveVarUnit('₹');
+      setSavePromptOpen(true);
+    } else if (activeTourStepId === 'calc-formulae') {
+      setSavePromptOpen(false);
+      setSavePendingVal(null);
+      setActiveTab('formulae');
+    } else if (activeTourStepId === 'calc-saved-vars') {
+      setSavePromptOpen(false);
+      setSavePendingVal(null);
+      setActiveTab('vars');
+    }
+    // Intentionally sync strictly on tour step / open transitions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeTourStepId]);
+
   if (!isOpen) return null;
 
   const keypadRows = [
@@ -385,6 +467,7 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
       role="dialog"
       aria-label="Exam Calculator and Saved Variables"
       data-testid="floating-calculator"
+      data-tour="calc-shell"
       style={{
         left: `${rect.x}px`,
         top: `${rect.y}px`,
@@ -420,6 +503,17 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          {onStartCalculatorTour && (
+            <button
+              type="button"
+              aria-label="Replay calculator tour"
+              title="Calculator walkthrough"
+              onClick={onStartCalculatorTour}
+              className="p-1 text-slate-300 hover:text-white rounded cursor-pointer"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
             aria-label={minimized ? 'Expand calculator' : 'Minimize calculator'}
@@ -442,7 +536,10 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
       {!minimized && (
         <>
           {/* Compact Tab Bar */}
-          <div className="flex items-center gap-1 p-1.5 bg-slate-100 border-b border-slate-200 shrink-0">
+          <div
+            data-tour="calc-tabs"
+            className="flex items-center gap-1 p-1.5 bg-slate-100 border-b border-slate-200 shrink-0"
+          >
             <button
               type="button"
               onClick={() => setActiveTab('calc')}
@@ -456,6 +553,7 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
             </button>
             <button
               type="button"
+              data-tour="calc-tab-formulae"
               onClick={() => setActiveTab('formulae')}
               className={`flex-1 py-1 px-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'formulae'
@@ -467,6 +565,7 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
             </button>
             <button
               type="button"
+              data-tour="calc-tab-vars"
               onClick={() => setActiveTab('vars')}
               className={`flex-1 py-1 px-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === 'vars'
@@ -482,7 +581,10 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
           <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5 select-text">
             {activeTab === 'calc' && (
               <>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1">
+                <div
+                  data-tour="calc-display"
+                  className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1"
+                >
                   <input
                     ref={exprInputRef}
                     type="text"
@@ -603,6 +705,7 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
                   <div className="flex items-center gap-1.5 pt-1">
                     <button
                       type="button"
+                      data-tour="calc-insert-btn"
                       onClick={() => onInsertValue(formatExamNumber(resultValue, 2))}
                       className="flex-1 py-1.5 px-2.5 text-xs font-medium bg-sky-600 text-white hover:bg-sky-700 rounded-lg cursor-pointer"
                     >
@@ -610,6 +713,7 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
                     </button>
                     <button
                       type="button"
+                      data-tour="calc-save-var-btn"
                       onClick={() => openSaveDialog(resultValue, expression || 'Calculation')}
                       className="py-1.5 px-2.5 text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 rounded-lg flex items-center gap-1 cursor-pointer"
                     >
@@ -622,7 +726,7 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
             )}
 
             {activeTab === 'formulae' && (
-              <div className="space-y-2.5">
+              <div data-tour="calc-formulae-panel" className="space-y-2.5">
                 <div className="grid grid-cols-3 gap-1">
                   {(['PVF', 'PVAF', 'CVF', 'FVAF', 'EAR', 'SCHEDULE'] as FormulaMode[]).map((m) => (
                     <button
@@ -881,7 +985,10 @@ export const FloatingCalculatorWidget: React.FC<FloatingCalculatorWidgetProps> =
 
             {/* Inline Save Variable Prompt */}
             {savePromptOpen && savePendingVal && (
-              <div className="p-2.5 bg-sky-50 border border-sky-200 rounded-lg space-y-2">
+              <div
+                data-tour="calc-save-prompt"
+                className="p-2.5 bg-sky-50 border border-sky-200 rounded-lg space-y-2"
+              >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-900">
                     Save {formatExamNumber(savePendingVal.val, 4)}

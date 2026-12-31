@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react';
-import { GraduationCap, LogOut, Menu, Search, ShieldCheck, X } from 'lucide-react';
+import { GraduationCap, HelpCircle, LogOut, Menu, Search, ShieldCheck, X } from 'lucide-react';
 
 export type AppSection = 'library' | 'doubts' | 'quiz' | 'descriptive' | 'feedback';
 
@@ -12,6 +12,7 @@ interface TopBarProps {
   searchInputRef: RefObject<HTMLInputElement | null>;
   userDisplayName?: string | null;
   vaultUnlocked?: boolean;
+  onStartTour?: () => void;
   onOpenSecurity?: () => void;
   onSignOut?: () => void;
 }
@@ -33,6 +34,7 @@ export function TopBar({
   searchInputRef,
   userDisplayName,
   vaultUnlocked = false,
+  onStartTour,
   onOpenSecurity,
   onSignOut,
 }: TopBarProps) {
@@ -85,6 +87,7 @@ export function TopBar({
               <button
                 key={item.id}
                 type="button"
+                data-tour={item.id === 'feedback' ? 'nav-feedback' : undefined}
                 onClick={() => handleNavClick(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
@@ -137,6 +140,19 @@ export function TopBar({
               </span>
             )}
           </div>
+
+          {onStartTour && activeSection !== 'feedback' && (
+            <button
+              type="button"
+              onClick={onStartTour}
+              title="Take a quick guided tour of this page"
+              aria-label="Start page tour"
+              className="hidden md:inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:text-[#2563EB] hover:border-blue-200 hover:bg-blue-50/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden xl:inline">Tour</span>
+            </button>
+          )}
 
           {onOpenSecurity && (
             <button
@@ -239,6 +255,19 @@ export function TopBar({
               </button>
             );
           })}
+          {onStartTour && activeSection !== 'feedback' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onStartTour();
+              }}
+              className="mt-2 pt-2.5 border-t border-slate-100 text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+            >
+              <HelpCircle className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
+              <span>Page Tour</span>
+            </button>
+          )}
           {onOpenSecurity && (
             <button
               type="button"
@@ -246,7 +275,9 @@ export function TopBar({
                 setMobileMenuOpen(false);
                 onOpenSecurity();
               }}
-              className="mt-2 pt-2.5 border-t border-slate-100 text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+              className={`${
+                onStartTour && activeSection !== 'feedback' ? '' : 'mt-2 pt-2.5 border-t border-slate-100 '
+              }text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer`}
             >
               <ShieldCheck
                 className={`w-4 h-4 ${vaultUnlocked ? 'text-emerald-600' : 'text-amber-600'}`}
