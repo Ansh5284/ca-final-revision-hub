@@ -1,4 +1,4 @@
-import { getIcaiStudyMaterialUrl } from '../config/driveConfig';
+import { getIcaiBareStandardsUrl, getIcaiStudyMaterialUrl } from '../config/driveConfig';
 import type {
   ArtifactCategory,
   ChapterGroup,
@@ -30,6 +30,7 @@ const MODULE_WRAPPER_REGEX =
   /^(?:modules?(?:\s+part\s+[a-z0-9]+)?|study\s*modules?|icai\s*modules?|textbooks?|bare\s*standards?|notes?|handouts?|study\s*material)$/i;
 const OFFICIAL_MODULES_FOLDER_REGEX =
   /^(?:modules?(?:\s+part\s+[a-z0-9]+)?|study\s*modules?|icai\s*modules?|study\s*material)$/i;
+const BARE_STANDARDS_FOLDER_REGEX = /^bare\s*standards?$/i;
 const HOSTABLE_NOTES_OR_BARE_FOLDER_REGEX =
   /^(?:bare\s*standards?|notes?|handouts?|revisions?(?:\s+slides?(?:\s*(?:&|and)\s*(?:infographics?|charts?))?)?)$/i;
 const REVISION_WRAPPER_REGEX =
@@ -157,6 +158,41 @@ export function isOfficialModuleFolderPath(pathSegments: string[]): boolean {
     return false;
   }
   return stripped.some((seg) => OFFICIAL_MODULES_FOLDER_REGEX.test(seg));
+}
+
+/**
+ * Returns true for files located inside a "Bare Standards" / "Bare Standard" folder.
+ */
+export function isBareStandardsFolderPath(pathSegments: string[]): boolean {
+  const stripped = pathSegments.map((s) => stripLeadingOrderPrefix(s).trim()).filter(Boolean);
+  if (stripped.length === 0) return false;
+  return stripped.some((seg) => BARE_STANDARDS_FOLDER_REGEX.test(seg));
+}
+
+export function isPdfArtifact(fileName: string, mimeType?: string): boolean {
+  if (mimeType && mimeType.toLowerCase() === 'application/pdf') return true;
+  return /\.pdf$/i.test((fileName || '').trim());
+}
+
+/**
+ * Resolves the official ICAI external redirect URL when a file must redirect to icai.org:
+ * - Bare Standards PDFs inside subjects with a configured Bare Standards portal URL (e.g. Audit)
+ * - Study Modules inside Subject > Modules folders
+ */
+export function resolveExternalIcaiRedirectUrl(
+  subjectId: SubjectId,
+  pathSegments: string[],
+  fileName: string,
+  mimeType?: string,
+): string | null {
+  if (isBareStandardsFolderPath(pathSegments) && isPdfArtifact(fileName, mimeType)) {
+    const bareUrl = getIcaiBareStandardsUrl(subjectId);
+    if (bareUrl) return bareUrl;
+  }
+  if (isOfficialModuleFolderPath(pathSegments)) {
+    return getIcaiStudyMaterialUrl(subjectId);
+  }
+  return null;
 }
 
 /**
@@ -844,7 +880,13 @@ export function normalizeDriveTreeToChapters(
     const standards = extractStandards(combinedText);
     const inferred = inferChapter(item.name, item.pathSegments, standards, subjectId);
 
-    const isUnhostableModule = isOfficialModuleFolderPath(item.pathSegments);
+    const externalRedirectUrl = resolveExternalIcaiRedirectUrl(
+      subjectId,
+      item.pathSegments,
+      item.name,
+      item.mimeType,
+    );
+    const isExternalIcaiFile = Boolean(externalRedirectUrl);
     const artifact: RevisionArtifact = {
       id: item.id,
       subjectId,
@@ -858,11 +900,11 @@ export function normalizeDriveTreeToChapters(
       standards,
       folderBreadcrumb: item.pathSegments,
       subTopic: inferred.subTopic,
-      sizeBytes: isUnhostableModule ? null : item.size ? Number(item.size) || null : null,
+      sizeBytes: isExternalIcaiFile ? null : item.size ? Number(item.size) || null : null,
       modifiedTime: item.modifiedTime,
-      // Never expose or embed Drive preview URLs for ICAI study modules; redirect to official ICAI portal instead
-      drivePreviewUrl: isUnhostableModule || source === 'demo' ? null : buildDrivePreviewUrl(item.id),
-      externalRedirectUrl: isUnhostableModule ? getIcaiStudyMaterialUrl(subjectId) : null,
+      // Never expose or embed Drive preview URLs for official ICAI study modules or redirected bare standards
+      drivePreviewUrl: isExternalIcaiFile || source === 'demo' ? null : buildDrivePreviewUrl(item.id),
+      externalRedirectUrl,
       source,
     };
 

@@ -431,16 +431,23 @@ test('marks all module PDFs as unhostable with subject-specific official ICAI re
     assert.equal(mod.sizeBytes, null);
     assert.equal(mod.externalRedirectUrl, expectedUrls[subjectId]);
 
-    // Notes and Bare Standards inside Revisions MUST stay directly previewable from Drive
+    // Notes inside Revisions MUST stay directly previewable from Drive across all subjects
     assert.ok(notes);
     assert.ok(notes.drivePreviewUrl?.includes(`${subjectId}-notes-1`));
     assert.equal(notes.externalRedirectUrl, null);
     assert.equal(notes.sizeBytes, 1500000);
 
+    // Bare Standards PDFs in Audit redirect to official ICAI Standards page; other subjects stay Drive-previewable
     assert.ok(bare);
-    assert.ok(bare.drivePreviewUrl?.includes(`${subjectId}-bare-1`));
-    assert.equal(bare.externalRedirectUrl, null);
-    assert.equal(bare.sizeBytes, 1800000);
+    if (subjectId === 'audit') {
+      assert.equal(bare.drivePreviewUrl, null);
+      assert.equal(bare.sizeBytes, null);
+      assert.equal(bare.externalRedirectUrl, 'https://www.icai.org/post/_id?id=24688');
+    } else {
+      assert.ok(bare.drivePreviewUrl?.includes(`${subjectId}-bare-1`));
+      assert.equal(bare.externalRedirectUrl, null);
+      assert.equal(bare.sizeBytes, 1800000);
+    }
 
     // Companion slides and infographics remain hostable/previewable
     assert.ok(chapters[0].slides[0].drivePreviewUrl?.includes(`${subjectId}-slides-1`));
@@ -449,6 +456,51 @@ test('marks all module PDFs as unhostable with subject-specific official ICAI re
     assert.equal(chapters[0].infographics[0].externalRedirectUrl, null);
   });
 });
+
+test('redirects top-level and nested Audit Bare Standards PDFs to https://www.icai.org/post/_id?id=24688 without affecting non-PDFs or modules', () => {
+  const rawItems: DriveRawItem[] = [
+    {
+      id: 'audit-mod-ch1',
+      name: 'Chapter 1 Quality Control.pdf',
+      mimeType: 'application/pdf',
+      size: '3200000',
+      pathSegments: ['1. Modules'],
+    },
+    {
+      id: 'audit-bare-top',
+      name: 'SA 220 Quality Control.pdf',
+      mimeType: 'application/pdf',
+      size: '1400000',
+      pathSegments: ['2. Bare Standards', 'Chapter 1 Quality Control'],
+    },
+    {
+      id: 'audit-bare-audio',
+      name: 'SA 220 Quick Audio.mp3',
+      mimeType: 'audio/mpeg',
+      size: '900000',
+      pathSegments: ['2. Bare Standards', 'Chapter 1 Quality Control'],
+    },
+  ];
+
+  const { chapters } = normalizeDriveTreeToChapters('audit', rawItems, 'drive_public');
+  const all = chapters.flatMap((c) => c.allArtifacts);
+
+  const mod = all.find((a) => a.id === 'audit-mod-ch1');
+  const barePdf = all.find((a) => a.id === 'audit-bare-top');
+  const bareAudio = all.find((a) => a.id === 'audit-bare-audio');
+
+  assert.equal(mod?.externalRedirectUrl, 'https://www.icai.org/post/sm-final-p3-may2027');
+  assert.equal(mod?.drivePreviewUrl, null);
+
+  assert.equal(barePdf?.externalRedirectUrl, 'https://www.icai.org/post/_id?id=24688');
+  assert.equal(barePdf?.drivePreviewUrl, null);
+  assert.equal(barePdf?.sizeBytes, null);
+
+  // Non-PDF files in Bare Standards remain directly playable
+  assert.equal(bareAudio?.externalRedirectUrl, null);
+  assert.ok(bareAudio?.drivePreviewUrl?.includes('audit-bare-audio'));
+});
+
 
 
 

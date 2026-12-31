@@ -28,6 +28,7 @@ import type {
   SubjectArchive,
   SubjectId,
 } from '../types/archive';
+import { isBareStandardsFolderPath } from '../utils/driveNormalizer';
 import {
   matchesArtifactFilter,
   searchArchives,
@@ -161,6 +162,9 @@ function MaterialCard({
   const isAudio = artifact.category === 'audio';
   const isMedia = isAudio || artifact.category === 'video';
   const externalModuleUrl = artifact.externalRedirectUrl || null;
+  const isBareStandardRedirect = Boolean(
+    externalModuleUrl && isBareStandardsFolderPath(artifact.folderBreadcrumb || []),
+  );
   const durationLabel = artifact.demoContent?.durationLabel;
   const isActive = externalModuleUrl ? false : isAudio ? isPlayingAudio : isOpen;
 
@@ -201,7 +205,7 @@ function MaterialCard({
           <p className="text-xs text-slate-500 mt-1 tabular-nums truncate">
             {externalModuleUrl ? (
               <>
-                <span>ICAI Study Module</span>
+                <span>{isBareStandardRedirect ? 'ICAI Bare Standard' : 'ICAI Study Module'}</span>
                 <span aria-hidden="true"> · </span>
                 <span className="font-mono text-[#2563EB]">icai.org</span>
                 {artifact.subTopic ? ` · ${artifact.subTopic}` : ''}
@@ -230,7 +234,11 @@ function MaterialCard({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Open ${artifact.title} on official ICAI portal`}
-          title="ICAI study modules are not hosted here — opens official ICAI Study Material page"
+          title={
+            isBareStandardRedirect
+              ? 'Official ICAI Bare Standards are not hosted here — opens official ICAI page'
+              : 'ICAI study modules are not hosted here — opens official ICAI Study Material page'
+          }
           className={`w-full py-2 px-3 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
             variant === 'related'
               ? 'bg-slate-50 hover:bg-[#EFF6FF] text-[#2563EB] border border-slate-200 hover:border-blue-200'

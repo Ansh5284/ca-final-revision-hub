@@ -134,8 +134,16 @@ export const ICAI_STUDY_MATERIAL_URLS: Record<SubjectId, string> = {
   idt: 'https://www.icai.org/post/sm-final-p5-may-nov-2027',
 };
 
+export const ICAI_BARE_STANDARDS_URLS: Partial<Record<SubjectId, string>> = {
+  audit: 'https://www.icai.org/post/_id?id=24688',
+};
+
 export function getIcaiStudyMaterialUrl(subjectId: SubjectId): string {
   return ICAI_STUDY_MATERIAL_URLS[subjectId] || ICAI_STUDY_MATERIAL_URLS.fr;
+}
+
+export function getIcaiBareStandardsUrl(subjectId: SubjectId): string | null {
+  return ICAI_BARE_STANDARDS_URLS[subjectId] || null;
 }
 
 export function hasPublicDriveConfiguration(): boolean {

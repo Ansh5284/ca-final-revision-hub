@@ -1,5 +1,5 @@
-import { SUBJECT_MAP, getIcaiStudyMaterialUrl } from '../config/driveConfig';
-import { isOfficialModuleFolderPath } from '../utils/driveNormalizer';
+import { SUBJECT_MAP } from '../config/driveConfig';
+import { resolveExternalIcaiRedirectUrl } from '../utils/driveNormalizer';
 import type {
   ChapterGroup,
   ChapterSectionKind,
@@ -32,7 +32,13 @@ function buildChapter(
       : `sec-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`);
 
   const fullArtifacts: RevisionArtifact[] = artifacts.map((item) => {
-    const isUnhostableModule = isOfficialModuleFolderPath(item.folderBreadcrumb || []);
+    const externalRedirectUrl = resolveExternalIcaiRedirectUrl(
+      subjectId,
+      item.folderBreadcrumb || [],
+      item.rawFileName || item.title,
+      item.mimeType,
+    );
+    const isExternalIcaiFile = Boolean(externalRedirectUrl);
     return {
       ...item,
       subjectId,
@@ -40,10 +46,10 @@ function buildChapter(
       chapterNumber,
       chapterTitle: title,
       source: 'demo',
-      sizeBytes: isUnhostableModule ? null : item.sizeBytes,
+      sizeBytes: isExternalIcaiFile ? null : item.sizeBytes,
       drivePreviewUrl: null,
-      externalRedirectUrl: isUnhostableModule ? getIcaiStudyMaterialUrl(subjectId) : null,
-      demoContent: isUnhostableModule ? undefined : item.demoContent,
+      externalRedirectUrl,
+      demoContent: isExternalIcaiFile ? undefined : item.demoContent,
     };
   });
 
